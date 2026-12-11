@@ -85,6 +85,12 @@ type bridgeError struct {
 	Details map[string]any `json:"details"`
 }
 
+// ErrorFromCode converts a native failure reported outside the bridge, such as
+// by the app, using the same code whitelist as bridge errors.
+func ErrorFromCode(code, message string) *tools.Error {
+	return translate(&bridgeError{Code: code, Message: message})
+}
+
 // NewBridge validates the helper path.
 func NewBridge(path string) (*Bridge, error) {
 	if strings.TrimSpace(path) == "" {
@@ -183,7 +189,7 @@ func translate(err *bridgeError) *tools.Error {
 		tools.CodeAppNotRunning, tools.CodeFullDiskAccess, tools.CodeAttachmentForbidden,
 		tools.CodePermissionNotAsked, tools.CodePermissionRestrict, tools.CodeReadOnly, tools.CodeScopeRequired,
 		tools.CodeConflict, tools.CodeConfirmationStale, tools.CodeServiceUnavailable, tools.CodeShortcutFailed,
-		tools.CodeContentUnavailable:
+		tools.CodeContentUnavailable, tools.CodeRateLimited:
 	default:
 		code = tools.CodeInternal
 	}
@@ -191,7 +197,7 @@ func translate(err *bridgeError) *tools.Error {
 	if message == "" || len(message) > 500 {
 		message = "the native operation failed"
 	}
-	return &tools.Error{Code: code, Message: message, Details: err.Details, Retryable: code == tools.CodeTimeout || code == tools.CodeAppNotRunning}
+	return &tools.Error{Code: code, Message: message, Details: err.Details, Retryable: code == tools.CodeTimeout || code == tools.CodeAppNotRunning || code == tools.CodeRateLimited}
 }
 
 type cappedBuffer struct {

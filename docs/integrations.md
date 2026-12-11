@@ -1,6 +1,6 @@
 # Integrations and tools
 
-Footbridge provides 56 tools across eight integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client. The five iCloud Drive tools are new and have not yet been verified against a live iCloud Drive account.
+Footbridge provides 62 tools across ten integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client. The five iCloud Drive tools are new and have not yet been verified against a live iCloud Drive account. The six Maps and Location tools are newer still; each was checked once on one Mac (macOS 26.5.2) through the installed app.
 
 Each tool's full input schema, including every parameter's description and limits, is published through MCP `tools/list` (or `footbridge_discover` in low-context mode). This page describes behavior; the schemas are the reference for parameters.
 
@@ -177,3 +177,34 @@ No separate macOS privacy permission is required. In **Settings › Integrations
 | `icloud_drive_download_file` | | Returns a file as base64, up to 1 MB |
 
 List and search results use bounded `limit`/`offset` paging. Recursive search scans at most 10,000 entries and reports `scan_limited` when it stops early. Text reads default to 100,000 characters and allow up to 500,000; source files are limited to 8 MiB. If an iCloud-only file is not downloaded, a read/download request starts its download and returns `content_unavailable`; retry after sync completes. These tools do not create, edit, move, delete, share, or retrieve file revisions.
+
+## Maps
+
+No macOS privacy permission is required. Maps uses Apple's MapKit framework, so every search, address, and pair of coordinates a client sends goes to Apple Maps to be answered. Nothing is opened or changed in the Maps app.
+
+| Tool | Changes data | What it does |
+|---|---|---|
+| `maps_search_places` | | Finds places, businesses, and addresses by text, optionally preferring results near a point |
+| `maps_find_nearby_places` | | Lists points of interest of chosen categories within 2 km of a point, nearest first |
+| `maps_get_directions` | | Returns a driving or walking route: distance, travel time, departure and arrival times, steps, and optionally the route's path |
+| `maps_get_travel_time` | | Estimates travel time and distance by car, on foot, or by public transit |
+| `maps_get_address` | | Returns the address and place name at a point (reverse geocoding) |
+
+- **Places.** Results include name, coordinates, a one-line address, category, phone, website, and time zone when Apple Maps has them. Search returns at most 25 places and nearby search at most 50; `truncated` says more were found.
+- **Trips.** `origin` and `destination` each take an address or coordinates. An address is matched with Apple Maps' first search result, and the matched place is returned so the caller can check it. `departure_time` or `arrival_time` (not both) makes the estimate use expected traffic or timetables; otherwise it's for leaving now.
+- **Transit.** Apple Maps provides transit travel times but not transit routes, so `maps_get_directions` accepts only `automobile` and `walking`. Transit works only where Apple Maps has transit data.
+- **Categories.** `maps_find_nearby_places` accepts 73 categories, such as `cafe`, `pharmacy`, and `ev_charger`. The 33 categories from `animal_service` onward in the schema need macOS 15 or later and return `unsupported_operation` on macOS 14.
+- **Route path.** With `include_route_geometry`, directions add the path as `[latitude, longitude]` points, reduced to at most 1,000 points; `geometry_simplified` says when points were dropped. Routes return at most 300 steps.
+- **Errors.** No match or no possible route returns `not_found`. When Apple Maps limits requests from this Mac, tools return the retryable `rate_limited`; when it can't be reached, `service_unavailable`.
+
+## Location
+
+Requires **Location Services** for Footbridge. Request it in **Settings › Permissions**; if Location Services is off for the whole Mac, turn it on in **System Settings › Privacy & Security › Location Services**. Location uses Apple's Core Location framework. macOS gives Location Services access to the Footbridge app itself and not to the helper processes it starts, so the app reads each location when a client asks; the engine checks the client's grant first. Grant Location only to clients you trust with your position.
+
+Each client gets **Precise** location by default. To give a client only the area the Mac is in, set **Location precision** to **Approximate** in **Settings › Clients**, either when you create the client or in its details; the change applies to its next request. Approximate uses Core Location's reduced accuracy, the same location an app gets when you turn off Precise Location for it: accurate to about 5 km, possibly up to 20 minutes old, and without altitude. Each result's `precision` field says which one the client got. The engine refuses to return a result that doesn't match the client's setting, or an approximate result that claims an accuracy finer than 1 km.
+
+| Tool | Changes data | What it does |
+|---|---|---|
+| `location_get_current` | | Returns this Mac's current latitude and longitude, accuracy in meters, the precision the client is set to, altitude when known and precise, and when the location was measured |
+
+A Mac usually finds its position from nearby Wi-Fi networks, so accuracy is often tens to hundreds of meters, and the tool returns `service_unavailable` when the Mac can't determine it, for example with Wi-Fi off. A request that gets no fix in 20 seconds returns `timeout`. Use `maps_get_address` to turn the result into an address; that call needs the Maps integration, which is granted separately.

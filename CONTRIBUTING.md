@@ -6,7 +6,7 @@ Thanks for helping. This guide covers building, testing, and the rules every cha
 
 | Path | Contents |
 |---|---|
-| `Native/` | Swift package: the menu-bar app (`FootbridgeApp`) and the native bridge (`FootbridgeNative`, `footbridge-native-bridge`) that talks to EventKit, Contacts, the apps' scripting interfaces, and the read-only Messages and Mail readers |
+| `Native/` | Swift package: the menu-bar app (`FootbridgeApp`) and the native bridge (`FootbridgeNative`, `footbridge-native-bridge`) that talks to EventKit, Contacts, MapKit, the apps' scripting interfaces, and the read-only Messages and Mail readers. Location is the exception: the app reads it, because macOS doesn't extend the app's Location Services access to the bridge |
 | `engine/` | Go engine: MCP server and transports, client identity and grants, OAuth, tool definitions, interactive views, webhooks, private-network and remote access |
 | `engine/internal/apps/views/` | MCP Apps views, embedded into the engine |
 | `Scripts/` | Development build, release build, and license inventory |

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mrahmadt/footbridge/engine/internal/identity"
 	"github.com/mrahmadt/footbridge/engine/internal/native"
 	"github.com/mrahmadt/footbridge/engine/internal/tools"
 )
@@ -27,6 +28,10 @@ type Deps struct {
 	// ICloudDriveFolders returns owner-approved folders available to the
 	// read-only iCloud Drive integration. Nil or empty means none are allowed.
 	ICloudDriveFolders func() []string
+	// CurrentLocation asks the Footbridge app for one location fix at the
+	// given precision, because Location Services authorizes the app and not
+	// its helper processes. Nil means no app is available.
+	CurrentLocation func(ctx context.Context, precision identity.LocationPrecision) (map[string]json.RawMessage, error)
 	// ConfirmationKey signs confirmation tokens for destructive operations.
 	ConfirmationKey []byte
 }
@@ -48,6 +53,8 @@ func Register(registry *tools.Registry, deps Deps) {
 	registry.Register(mailTools(d)...)
 	registry.Register(messagesTools(d)...)
 	registry.Register(iCloudDriveTools(d)...)
+	registry.Register(mapsTools(d)...)
+	registry.Register(locationTools(d)...)
 }
 
 // Page is embedded in list inputs.

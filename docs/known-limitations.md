@@ -38,7 +38,10 @@ Footbridge 0.1.0 is a pre-release. Features are covered by automated tests that 
 - **Shortcuts** run with a time limit of up to 5 minutes. A shortcut that waits for someone to answer a prompt on the Mac stops when the limit is reached.
 - **Shortcuts is a broad trust grant.** A shortcut can use other apps, files, and network services. Turning another integration off doesn't stop a shortcut from using that app.
 - **iCloud Drive is read-only.** Search covers names only; reads support UTF-8 text and extractable PDF text, and inline downloads are capped at 1 MB. Cloud-only download behavior and access to a live iCloud Drive account have not been verified. Approved folders are global owner settings shared with every client granted this integration.
-- **Not included:** controlling the mouse or keyboard, screenshots, general UI automation, running arbitrary scripts, and integrations other than the eight listed.
+- **Maps sends requests to Apple.** Every Maps search, address, and coordinate pair goes to Apple Maps, and Apple may limit how many requests a Mac can make in a short time; Footbridge then returns `rate_limited`. Results depend on Apple Maps' coverage and are in the Mac's language.
+- **Maps limits.** Nearby search covers at most 2 km around a point. Transit gives a travel time but no step-by-step route. Addresses in trips use Apple Maps' first match, so check the returned place. The 33 newer place categories need macOS 15 or later. Behavior on macOS versions before 26, which use older Apple Maps interfaces, hasn't been tested.
+- **Location is only as precise as the Mac.** A Mac usually locates itself from nearby Wi-Fi networks, so accuracy varies and is often tens to hundreds of meters. Without a usable Wi-Fi signal the tool returns `service_unavailable`. A client set to Approximate gets an area of about 5 km that can be up to 20 minutes old, because macOS decides when to update a reduced-accuracy location.
+- **Not included:** controlling the mouse or keyboard, screenshots, general UI automation, running arbitrary scripts, opening places or routes in the Maps app, and integrations other than the ten listed.
 
 ## New-message detection
 

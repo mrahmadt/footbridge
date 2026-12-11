@@ -9,6 +9,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     case contacts
     case shortcuts
     case icloud_drive
+    case maps
+    case location
 
     var id: String { rawValue }
 
@@ -22,6 +24,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .contacts: "Contacts"
         case .shortcuts: "Shortcuts"
         case .icloud_drive: "iCloud Drive"
+        case .maps: "Maps"
+        case .location: "Location"
         }
     }
 
@@ -35,6 +39,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .contacts: "person.crop.rectangle"
         case .shortcuts: "square.stack.3d.up"
         case .icloud_drive: "icloud"
+        case .maps: "map"
+        case .location: "location"
         }
     }
 
@@ -56,6 +62,10 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
             "List and run your shortcuts."
         case .icloud_drive:
             "Browse, search, read, and download files from folders you approve."
+        case .maps:
+            "Search places, find what's nearby, get directions and travel times, and look up addresses."
+        case .location:
+            "Get this Mac's current location."
         }
     }
 
@@ -70,6 +80,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .contacts: [.contacts]
         case .shortcuts: [.shortcutsAutomation]
         case .icloud_drive: []
+        case .maps: []
+        case .location: [.location]
         }
     }
 
@@ -79,6 +91,10 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
             "SMS needs Text Message Forwarding turned on for this Mac on your iPhone. A sent message is accepted by Messages; delivery is not confirmed."
         case .shortcuts:
             "Broad trust: a shortcut can reach other apps, files, and network services on its own. Turning other integrations off does not stop a shortcut from using them."
+        case .maps:
+            "Searches, addresses, and coordinates a client sends are passed to Apple Maps to answer the request."
+        case .location:
+            "Gives a client your precise position. Grant it only to clients you trust with where you are."
         default:
             nil
         }
@@ -324,6 +340,21 @@ struct WebhookSecretReveal: Identifiable, Equatable {
     let warnings: [String]
 }
 
+/// How exactly the Location integration reports this Mac's position to a client.
+enum LocationPrecision: String, Codable, CaseIterable, Identifiable {
+    case precise
+    case approximate
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .precise: "Precise"
+        case .approximate: "Approximate (about 5 km)"
+        }
+    }
+}
+
 enum InteractiveUIPreference: String, Codable, CaseIterable, Identifiable {
     case inherit
     case on
@@ -343,6 +374,7 @@ struct ClientInfo: Codable, Identifiable, Equatable {
     var lastUsedAt: Date?
     var lastVia: String?
     var recentlyActive: Bool
+    var locationPrecision: LocationPrecision?
 
     func isGranted(_ integration: Integration) -> Bool {
         integrationGrants?[integration.rawValue] == true

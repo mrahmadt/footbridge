@@ -29,10 +29,12 @@ const (
 	Messages    Integration = "messages"
 	Shortcuts   Integration = "shortcuts"
 	ICloudDrive Integration = "icloud_drive"
+	Maps        Integration = "maps"
+	Location    Integration = "location"
 )
 
 // AllIntegrations lists every integration in display order.
-var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive}
+var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location}
 
 type InteractiveUIPreference string
 
@@ -40,6 +42,15 @@ const (
 	InteractiveUIInherit InteractiveUIPreference = "inherit"
 	InteractiveUIOn      InteractiveUIPreference = "on"
 	InteractiveUIOff     InteractiveUIPreference = "off"
+)
+
+// LocationPrecision is how exactly the Location integration reports this
+// Mac's position to a client. Empty means precise.
+type LocationPrecision string
+
+const (
+	LocationPrecise     LocationPrecision = "precise"
+	LocationApproximate LocationPrecision = "approximate"
 )
 
 type AuthMethod string
@@ -68,6 +79,17 @@ type Client struct {
 	InteractiveUI     InteractiveUIPreference `json:"interactive_ui"`
 	LowContext        bool                    `json:"low_context"`
 	Generation        int64                   `json:"generation"`
+	// LocationPrecision is precise unless the owner chose approximate.
+	LocationPrecision LocationPrecision `json:"location_precision,omitempty"`
+}
+
+// EffectiveLocationPrecision returns the precision the Location integration
+// uses for this client.
+func (c Client) EffectiveLocationPrecision() LocationPrecision {
+	if c.LocationPrecision == LocationApproximate {
+		return LocationApproximate
+	}
+	return LocationPrecise
 }
 
 type Principal struct {
@@ -506,6 +528,25 @@ func (s *Store) SetClientPreferences(clientID string, ui InteractiveUIPreference
 		}
 		record.InteractiveUI = ui
 		record.LowContext = lowContext
+		state.Clients[clientID] = record
+		return nil
+	})
+}
+
+// SetLocationPrecision sets how exactly the Location integration reports this
+// Mac's position to a client.
+func (s *Store) SetLocationPrecision(clientID string, precision LocationPrecision) error {
+	switch precision {
+	case LocationPrecise, LocationApproximate:
+	default:
+		return errors.New("location precision must be precise or approximate")
+	}
+	return s.update(func(state *persistedState) error {
+		record, ok := state.Clients[clientID]
+		if !ok {
+			return ErrClientNotFound
+		}
+		record.LocationPrecision = precision
 		state.Clients[clientID] = record
 		return nil
 	})

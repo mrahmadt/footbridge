@@ -80,10 +80,12 @@ func (d *Daemon) ServeControl(ctx context.Context, r io.Reader, w io.Writer) err
 	}
 	d.mu.Lock()
 	d.notify = func(event string, data any) { write(controlEvent{Event: event, Data: data}) }
+	d.controlActive = true
 	d.mu.Unlock()
 	defer func() {
 		d.mu.Lock()
 		d.notify = func(string, any) {}
+		d.controlActive = false
 		d.mu.Unlock()
 	}()
 
@@ -335,8 +337,9 @@ func (d *Daemon) registerCoreOps() {
 	})
 	d.RegisterOp("clients.create", func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
-			Name   string                 `json:"name"`
-			Grants []identity.Integration `json:"grants"`
+			Name              string                     `json:"name"`
+			Grants            []identity.Integration     `json:"grants"`
+			LocationPrecision identity.LocationPrecision `json:"location_precision"`
 		}
 		if err := Decode(raw, &in); err != nil {
 			return nil, err
@@ -346,12 +349,23 @@ func (d *Daemon) registerCoreOps() {
 				return nil, Invalid("unknown integration %q", grant)
 			}
 		}
+		if in.LocationPrecision == "" {
+			in.LocationPrecision = identity.LocationPrecise
+		}
+		if in.LocationPrecision != identity.LocationPrecise && in.LocationPrecision != identity.LocationApproximate {
+			return nil, Invalid("location_precision must be precise or approximate")
+		}
 		client, key, err := d.store.CreateClient(in.Name)
 		if err != nil {
 			return nil, err
 		}
 		for _, grant := range in.Grants {
 			if err := d.store.SetGrant(client.ID, grant, true); err != nil {
+				return nil, err
+			}
+		}
+		if in.LocationPrecision == identity.LocationApproximate {
+			if err := d.store.SetLocationPrecision(client.ID, in.LocationPrecision); err != nil {
 				return nil, err
 			}
 		}
@@ -420,6 +434,22 @@ func (d *Daemon) registerCoreOps() {
 			return nil, err
 		}
 		if err := d.store.SetGrant(in.ID, in.Integration, in.Enabled); err != nil {
+			return nil, err
+		}
+		return d.findClient(in.ID)
+	})
+	d.RegisterOp("clients.location_precision", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID        string                     `json:"id"`
+			Precision identity.LocationPrecision `json:"precision"`
+		}
+		if err := Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if in.Precision != identity.LocationPrecise && in.Precision != identity.LocationApproximate {
+			return nil, Invalid("precision must be precise or approximate")
+		}
+		if err := d.store.SetLocationPrecision(in.ID, in.Precision); err != nil {
 			return nil, err
 		}
 		return d.findClient(in.ID)

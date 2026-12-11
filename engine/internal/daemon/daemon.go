@@ -64,19 +64,21 @@ type Daemon struct {
 	bridge   native.Caller
 	sealer   *seal.Sealer
 
-	mu          sync.Mutex
-	config      Config
-	local       *listenerSet
-	network     *listenerSet
-	routes      map[string]http.Handler
-	ops         map[string]OpHandler
-	notify      func(event string, data any)
-	services    []Service
-	bearer      func(req *http.Request, token string) (identity.Principal, bool)
-	metadataURL func(req *http.Request) string
-	closed      bool
-	stopTick    chan struct{}
-	networkErr  string
+	mu            sync.Mutex
+	config        Config
+	local         *listenerSet
+	network       *listenerSet
+	routes        map[string]http.Handler
+	ops           map[string]OpHandler
+	notify        func(event string, data any)
+	controlActive bool
+	locations     locationRequests
+	services      []Service
+	bearer        func(req *http.Request, token string) (identity.Principal, bool)
+	metadataURL   func(req *http.Request) string
+	closed        bool
+	stopTick      chan struct{}
+	networkErr    string
 
 	applyMu         sync.Mutex
 	statusProviders []statusProvider
@@ -138,11 +140,13 @@ func Open(opts Options) (*Daemon, error) {
 		ConfirmationKey:    confirmation,
 		AttachmentFolders:  d.attachmentFolders,
 		ICloudDriveFolders: d.iCloudDriveFolders,
+		CurrentLocation:    d.currentLocation,
 	})
 	d.executor = &tools.Executor{Registry: d.registry, Store: d.store, Observe: d.activity.record}
 	d.mcp = &mcpserver.Server{Store: d.store, Executor: d.executor, Touch: d.activity.touch}
 	d.failures = netpolicy.NewFailureLimiter(time.Minute, 10, 200, 5*time.Minute)
 	d.registerCoreOps()
+	d.RegisterOp(locationResultOp, d.locationResult)
 	return d, nil
 }
 

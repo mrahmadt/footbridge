@@ -156,6 +156,48 @@ func TestCredentialIsNotPersistedAndGrantsSurviveRestart(t *testing.T) {
 	}
 }
 
+func TestLocationPrecisionDefaultsToPreciseAndPersistsPerClient(t *testing.T) {
+	path := privateStorePath(t)
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := store.CreateClient("First")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := store.CreateClient("Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.EffectiveLocationPrecision() != LocationPrecise {
+		t.Fatalf("a new client's precision = %q", first.EffectiveLocationPrecision())
+	}
+	for _, bad := range []LocationPrecision{"", "city", "Approximate"} {
+		if err := store.SetLocationPrecision(first.ID, bad); err == nil {
+			t.Fatalf("SetLocationPrecision(%q) succeeded", bad)
+		}
+	}
+	if err := store.SetLocationPrecision(first.ID, LocationApproximate); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetLocationPrecision("missing", LocationApproximate); !errors.Is(err, ErrClientNotFound) {
+		t.Fatalf("unknown client: %v", err)
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	precision := map[string]LocationPrecision{}
+	for _, client := range reopened.Clients() {
+		precision[client.ID] = client.EffectiveLocationPrecision()
+	}
+	if precision[first.ID] != LocationApproximate || precision[second.ID] != LocationPrecise {
+		t.Fatalf("precision after reopening = %v", precision)
+	}
+}
+
 func TestUnknownIntegrationIsRejected(t *testing.T) {
 	store := openTestStore(t)
 	if err := store.SetIntegrationEnabled(Integration("shell"), true); !errors.Is(err, ErrUnknownIntegration) {

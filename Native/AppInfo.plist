@@ -38,6 +38,10 @@
 	<string>Footbridge lets clients you grant Contacts search, browse, create, and update contacts. It can also show contact names in Messages results for those clients.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Footbridge serves MCP clients and delivers webhooks on your private network only when you configure it.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Footbridge shares this Mac's current location only with MCP clients you grant Location.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Footbridge shares this Mac's current location only with MCP clients you grant Location.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSRemindersFullAccessUsageDescription</key>

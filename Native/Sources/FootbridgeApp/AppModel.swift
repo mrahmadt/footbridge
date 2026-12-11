@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import FootbridgeNative
 import ServiceManagement
 
 struct KeyReveal: Identifiable, Equatable {
@@ -139,9 +140,25 @@ final class AppModel: ObservableObject {
             if let decoded = try? EngineCoding.decoder.decode(RemoteStatus.self, from: data) {
                 applyRemote(decoded)
             }
+        case "location.request":
+            guard let request = try? EngineCoding.decoder.decode(LocationRequest.self, from: data) else { return }
+            Task { await answerLocation(request) }
         default:
             break
         }
+    }
+
+    /// Location Services authorizes this app, not the engine's helpers, so the app reads each fix.
+    private func answerLocation(_ request: LocationRequest) async {
+        var answer = LocationAnswer(id: request.id)
+        do {
+            answer.result = try await LocationOps.current(approximate: request.precision == "approximate")
+        } catch let error as BridgeError {
+            answer.error = .init(code: error.code, message: error.message)
+        } catch {
+            answer.error = .init(code: "internal_error", message: "The location could not be read.")
+        }
+        try? await engine?.call("location.result", answer)
     }
 
     // MARK: - Refresh
@@ -232,13 +249,21 @@ final class AppModel: ObservableObject {
 
     // MARK: - Clients
 
-    func createClient(name: String, grants: Set<Integration>) {
-        struct Params: Encodable { var name: String; var grants: [String] }
+    func createClient(name: String, grants: Set<Integration>, locationPrecision: LocationPrecision = .precise) {
+        struct Params: Encodable {
+            var name: String
+            var grants: [String]
+            var locationPrecision: LocationPrecision
+        }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         mutate { engine in
             let issued = try await engine.call(
                 "clients.create",
-                Params(name: trimmed, grants: Integration.allCases.filter(grants.contains).map(\.rawValue)),
+                Params(
+                    name: trimmed,
+                    grants: Integration.allCases.filter(grants.contains).map(\.rawValue),
+                    locationPrecision: grants.contains(.location) ? locationPrecision : .precise
+                ),
                 as: IssuedKey.self
             )
             self.upsert(issued.client)
@@ -711,6 +736,17 @@ final class AppModel: ObservableObject {
         setICloudDriveFolders(folders)
     }
 
+    func setLocationPrecision(_ precision: LocationPrecision, for client: ClientInfo) {
+        struct Params: Encodable { var id: String; var precision: LocationPrecision }
+        mutate { engine in
+            self.upsert(try await engine.call(
+                "clients.location_precision",
+                Params(id: client.id, precision: precision),
+                as: ClientInfo.self
+            ))
+        }
+    }
+
     private func setICloudDriveFolders(_ folders: [String]) {
         struct Params: Encodable { var icloudDriveFolders: [String] }
         updateSettings(Params(icloudDriveFolders: folders))
@@ -887,4 +923,20 @@ private enum SupportDirectoryError: LocalizedError {
             "Footbridge's application-support folder is readable by other users. Restrict its permissions, then restart Footbridge."
         }
     }
+}
+
+private struct LocationRequest: Decodable {
+    let id: String
+    let precision: String
+}
+
+private struct LocationAnswer: Encodable {
+    struct Failure: Encodable {
+        let code: String
+        let message: String
+    }
+
+    let id: String
+    var result: LocationFix?
+    var error: Failure?
 }

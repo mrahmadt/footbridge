@@ -298,7 +298,7 @@ func errorResult(err *tools.Error) *mcp.CallToolResult {
 
 type discoverInput struct {
 	Query       string   `json:"query,omitempty" jsonschema:"Optional words to match against tool names and descriptions."`
-	Integration string   `json:"integration,omitempty" jsonschema:"Optional integration filter: messages, mail, calendar, reminders, notes, contacts, or shortcuts."`
+	Integration string   `json:"integration,omitempty" jsonschema:"Optional integration filter: messages, mail, calendar, reminders, notes, contacts, shortcuts, icloud_drive, maps, or location."`
 	Names       []string `json:"names,omitempty" jsonschema:"Tool names or glob patterns (for example mail_* or calendar_create_event) whose full input schemas should be returned."`
 }
 

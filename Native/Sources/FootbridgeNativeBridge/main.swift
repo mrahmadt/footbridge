@@ -66,6 +66,16 @@ let syncOps: [String: SyncOp] = [
     "files.describe": FilesOps.describe,
 ]
 
+typealias AsyncOp = (Params) async throws -> Any?
+
+let asyncOps: [String: AsyncOp] = [
+    "maps.search": MapsOps.search,
+    "maps.nearby": MapsOps.nearby,
+    "maps.directions": MapsOps.directions,
+    "maps.travel_time": MapsOps.travelTime,
+    "maps.address": MapsOps.address,
+]
+
 let maxRequest = 4 << 20
 
 func emit(_ object: [String: Any]) {
@@ -86,7 +96,7 @@ struct FootbridgeNativeBridge {
     static func main() async {
         signal(SIGPIPE, SIG_IGN)
         if CommandLine.arguments.dropFirst().first == "--list-ops" {
-            print((Array(syncOps.keys) + ["permissions.request"]).sorted().joined(separator: "\n"))
+            print((Array(syncOps.keys) + Array(asyncOps.keys) + ["permissions.request"]).sorted().joined(separator: "\n"))
             return
         }
         let input = (try? FileHandle.standardInput.read(upToCount: maxRequest + 1)) ?? Data()
@@ -103,6 +113,8 @@ struct FootbridgeNativeBridge {
                 result = try await PermissionsOps.request(params)
             } else if let handler = syncOps[op] {
                 result = try handler(params)
+            } else if let handler = asyncOps[op] {
+                result = try await handler(params)
             } else {
                 throw BridgeError("unsupported_operation", "unknown operation")
             }

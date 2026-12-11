@@ -11,6 +11,7 @@ Request permissions in **Settings › Permissions**. Each permission only lets F
 | Contacts | Contacts; contact names in Messages results | Search, browse, create, and update contacts; no deletion tool |
 | Calendars (full access) | Calendar | Read and change events through EventKit |
 | Reminders (full access) | Reminders | Read and change reminders through EventKit |
+| Location Services | Location | Find this Mac's current position through Core Location when a client asks for it |
 | Automation: Mail | Mail | Compose drafts, send, reply, forward, move, mark, trash, and open messages through Mail's scripting interface |
 | Automation: Notes | Notes | Read, create, update, delete, restore, and open notes through Notes' scripting interface |
 | Automation: Messages | Messages | Send messages through Messages' scripting interface |
@@ -21,7 +22,7 @@ Request permissions in **Settings › Permissions**. Each permission only lets F
 | Folder selection | iCloud Drive | The system folder picker lets you explicitly approve iCloud-managed folders; no broad file-system permission is requested |
 | Local Network | Private-network access and private webhook receivers | Serve clients and deliver webhooks on your local network |
 
-Footbridge does not request Accessibility, Screen Recording, Input Monitoring, Camera, Microphone, or Location. It never controls the mouse or keyboard or reads the screen.
+Footbridge does not request Accessibility, Screen Recording, Input Monitoring, Camera, or Microphone. It never controls the mouse or keyboard or reads the screen.
 
 **Automation status shows "Not checked"** when the target app isn't running, because macOS can only report Automation access for a running app. Open the app and check again, or request access, which opens the app.
 
@@ -37,6 +38,7 @@ Mail and Messages webhooks also monitor local database-directory change notifica
 - **Settings › Integrations** turns an integration off for every client, whatever their grants.
 - Grants are checked on every request, for tool lists and calls, low-context discovery and dispatch, interactive-card actions, attachments, and webhook subscriptions and deliveries. A client can't reach a disabled integration by calling a tool name it already knows.
 - **Shortcuts is a broad trust grant.** A shortcut can reach other apps, files, and network services on its own. Turning Mail off doesn't stop a shortcut from using Mail.
+- **Location is precise unless you change it.** A client granted Location gets the Mac's precise position by default. Set its **Location precision** to **Approximate** to give it only an area of about 5 km. The engine enforces the setting on every request and refuses a result that doesn't match it.
 
 ## Where data goes
 
@@ -44,11 +46,12 @@ Mail and Messages webhooks also monitor local database-directory change notifica
 |---|---|---|
 | MCP clients | Tool results: the Apple-app content the client requested, within its grants | You choose the clients. AI assistants usually send tool results to their own cloud models; read your client's privacy policy. |
 | iCloud Drive | Files or metadata from folders you explicitly approve, only when an authorized client requests them | The owner selects/removes folders in Settings; the iCloud Drive integration is read-only |
+| Apple Maps | For the Maps integration: the search text, addresses, and coordinates a client sends with each Maps request, along with the request metadata Apple's MapKit framework adds | Apple. Only clients granted Maps can send requests. See Apple's Maps privacy information. |
 | Webhooks | New-message events: metadata by default, and message text if you opt in per subscription | You add each destination and approve private-network ones. See [Webhooks](webhooks/README.md#what-a-payload-contains). |
 | Public remote access | Encrypted MCP traffic relayed through Tailscale; Tailscale sees the device name, client IP addresses, and traffic timing and volume | Off by default. See [Public remote access](remote-access.md#what-tailscale-can-see). |
 | Tailscale coordination | When remote access is on: this Mac's Tailscale identity, keys, and network metadata | Tailscale. See its privacy policy. |
 
-Nothing else is sent. Footbridge doesn't check for updates automatically or contact any other service.
+Nothing else is sent. Footbridge doesn't check for updates automatically or contact any other service. The Location tool doesn't send your position anywhere except the client that asked; Core Location may use Apple's location service to work out where the Mac is, as it does for any app with Location Services.
 
 Content returned to clients is treated as data. Text from messages, mail, notes, and events is never executed, and interactive cards display it sanitized, without loading remote images or scripts.
 

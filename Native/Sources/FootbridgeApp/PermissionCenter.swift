@@ -1,5 +1,6 @@
 import AppKit
 import Contacts
+import CoreLocation
 import CoreServices
 import EventKit
 import Foundation
@@ -9,6 +10,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
     case contacts
     case calendars
     case reminders
+    case location
     case mailAutomation
     case notesAutomation
     case messagesAutomation
@@ -25,12 +27,13 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .contacts: "Contacts"
         case .calendars: "Calendars"
         case .reminders: "Reminders"
-        case .mailAutomation: "Automation: Mail"
-        case .notesAutomation: "Automation: Notes"
-        case .messagesAutomation: "Automation: Messages"
-        case .calendarAutomation: "Automation: Calendar"
-        case .remindersAutomation: "Automation: Reminders"
-        case .shortcutsAutomation: "Automation: Shortcuts Events"
+        case .location: "Location Services"
+        case .mailAutomation: "Mail"
+        case .notesAutomation: "Notes"
+        case .messagesAutomation: "Messages"
+        case .calendarAutomation: "Calendar"
+        case .remindersAutomation: "Reminders"
+        case .shortcutsAutomation: "Shortcuts Events"
         case .fullDiskAccess: "Full Disk Access"
         case .localNetwork: "Local Network"
         }
@@ -44,6 +47,8 @@ enum PermissionKind: String, CaseIterable, Identifiable {
             "Read and change events for clients you grant Calendar."
         case .reminders:
             "Read and change reminders for clients you grant Reminders."
+        case .location:
+            "Share this Mac's current location with clients you grant Location."
         case .mailAutomation:
             "Compose drafts, send, move, and open messages through Mail's scripting interface."
         case .notesAutomation:
@@ -68,6 +73,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .contacts: "person.crop.rectangle"
         case .calendars: "calendar"
         case .reminders: "checklist"
+        case .location: "location"
         case .mailAutomation: "envelope"
         case .notesAutomation: "note.text"
         case .messagesAutomation: "message"
@@ -96,6 +102,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .contacts: "Privacy_Contacts"
         case .calendars: "Privacy_Calendars"
         case .reminders: "Privacy_Reminders"
+        case .location: "Privacy_LocationServices"
         case .mailAutomation, .notesAutomation, .messagesAutomation,
              .calendarAutomation, .remindersAutomation, .shortcutsAutomation: "Privacy_Automation"
         case .fullDiskAccess: "Privacy_AllFiles"
@@ -140,6 +147,9 @@ final class PermissionCenter: ObservableObject {
 
     private let eventStore = EKEventStore()
     private var localNetworkProbe: LocalNetworkProbe?
+    private lazy var locationAuthorization = LocationAuthorization { [weak self] status in
+        self?.statuses[.location] = status
+    }
     private var activationObserver: NSObjectProtocol?
 
     init() {
@@ -164,6 +174,10 @@ final class PermissionCenter: ObservableObject {
     func refreshAll() {
         for kind in PermissionKind.allCases where status(for: kind) != .requesting {
             if kind == .localNetwork {
+                continue
+            }
+            if kind == .location {
+                locationAuthorization.refresh()
                 continue
             }
             if let bundleIdentifier = kind.automationBundleIdentifier {
@@ -208,6 +222,9 @@ final class PermissionCenter: ObservableObject {
         case .fullDiskAccess:
             statuses[kind] = Self.currentStatus(for: kind)
             openSystemSettings(for: kind)
+        case .location:
+            statuses[kind] = .requesting
+            locationAuthorization.request()
         case .localNetwork:
             statuses[kind] = .requesting
             let probe = LocalNetworkProbe { [weak self] result in
@@ -351,7 +368,7 @@ final class PermissionCenter: ObservableObject {
         case .fullDiskAccess:
             return fullDiskAccessStatus()
         case .mailAutomation, .notesAutomation, .messagesAutomation,
-             .calendarAutomation, .remindersAutomation, .shortcutsAutomation, .localNetwork:
+             .calendarAutomation, .remindersAutomation, .shortcutsAutomation, .localNetwork, .location:
             return .notRequested
         }
     }
@@ -373,6 +390,58 @@ final class PermissionCenter: ObservableObject {
         default:
             return .unavailable("Check failed")
         }
+    }
+}
+
+/// Tracks Footbridge's Location Services authorization and asks for it.
+/// Core Location reports every change, including the first state, to the delegate.
+@MainActor
+private final class LocationAuthorization: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private let onChange: (PermissionStatus) -> Void
+    private var servicesEnabled = true
+    private var asking = false
+
+    init(onChange: @escaping (PermissionStatus) -> Void) {
+        self.onChange = onChange
+        super.init()
+        manager.delegate = self
+    }
+
+    /// Whether Location Services is on for the whole Mac; that check can block, so it runs off the main thread.
+    func refresh() {
+        publish()
+        Task {
+            servicesEnabled = await Task.detached(priority: .utility) { CLLocationManager.locationServicesEnabled() }.value
+            publish()
+        }
+    }
+
+    func request() {
+        if manager.authorizationStatus == .notDetermined {
+            asking = true
+            manager.requestWhenInUseAuthorization()
+        }
+        refresh()
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        Task { @MainActor in self.publish() }
+    }
+
+    private func publish() {
+        let authorization = manager.authorizationStatus
+        if authorization != .notDetermined || !servicesEnabled { asking = false }
+        let status: PermissionStatus
+        switch authorization {
+        case _ where !servicesEnabled: status = .unavailable("Location Services is off")
+        case .authorizedAlways, .authorizedWhenInUse: status = .granted
+        case .notDetermined: status = asking ? .requesting : .notRequested
+        case .denied: status = .denied
+        case .restricted: status = .restricted
+        @unknown default: status = .unavailable("Unknown state")
+        }
+        onChange(status)
     }
 }
 

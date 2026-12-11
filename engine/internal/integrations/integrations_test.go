@@ -186,6 +186,11 @@ func TestRegisteredToolInventory(t *testing.T) {
 			"icloud_drive_read_file", "icloud_drive_search_files",
 		},
 		identity.Shortcuts: {"shortcuts_get", "shortcuts_list", "shortcuts_run"},
+		identity.Maps: {
+			"maps_find_nearby_places", "maps_get_address", "maps_get_directions",
+			"maps_get_travel_time", "maps_search_places",
+		},
+		identity.Location: {"location_get_current"},
 	}
 	got := map[identity.Integration][]string{}
 	for _, tool := range registry.All() {
@@ -206,8 +211,8 @@ func TestRegisteredToolInventory(t *testing.T) {
 		}
 		total += len(names)
 	}
-	if len(registry.All()) != total || total != 56 {
-		t.Fatalf("registered %d tools, want 56", len(registry.All()))
+	if len(registry.All()) != total || total != 62 {
+		t.Fatalf("registered %d tools, want 62", len(registry.All()))
 	}
 	for _, name := range []string{"messages_send_messages", "mail_compose_message", "mail_reply_message", "mail_forward_message", "shortcuts_run"} {
 		tool, _ := registry.Lookup(name)

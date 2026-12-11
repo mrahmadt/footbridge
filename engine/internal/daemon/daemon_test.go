@@ -296,7 +296,7 @@ func TestControlRejectsMalformedAndUnknownRequests(t *testing.T) {
 	if _, failure := control.call("clients.create", map[string]any{"name": "x", "surprise": true}); failure == nil || failure["code"] != "invalid" {
 		t.Fatalf("unknown field: %v", failure)
 	}
-	if _, failure := control.call("clients.create", map[string]any{"name": "x", "grants": []string{"maps"}}); failure == nil || failure["code"] != "invalid" {
+	if _, failure := control.call("clients.create", map[string]any{"name": "x", "grants": []string{"not_an_integration"}}); failure == nil || failure["code"] != "invalid" {
 		t.Fatalf("unknown integration: %v", failure)
 	}
 	if _, failure := control.call("settings.update", map[string]any{"local_port": 80}); failure == nil || failure["code"] != "invalid" {

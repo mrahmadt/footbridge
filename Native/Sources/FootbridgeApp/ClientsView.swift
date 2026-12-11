@@ -190,6 +190,16 @@ private struct ClientDetail: View {
                 Text("Changes apply to this client's next request, including connections that are already open.")
             }
 
+            if client.isGranted(.location) {
+                LocationPrecisionSection(
+                    precision: Binding(
+                        get: { client.locationPrecision ?? .precise },
+                        set: { model.setLocationPrecision($0, for: client) }
+                    ),
+                    disabled: !client.active || model.isMutating
+                )
+            }
+
             Section {
                 Picker("Interactive results", selection: Binding(
                     get: { client.interactiveUi },
@@ -326,11 +336,29 @@ private struct GrantToggle: View {
     }
 }
 
+/// Chooses whether Location gives this client the Mac's precise or approximate position.
+private struct LocationPrecisionSection: View {
+    @Binding var precision: LocationPrecision
+    var disabled: Bool
+
+    var body: some View {
+        Section {
+            Picker("Location precision", selection: $precision) {
+                ForEach(LocationPrecision.allCases) { Text($0.title).tag($0) }
+            }
+            .disabled(disabled)
+        } footer: {
+            Text("Approximate gives this client the area the Mac is in, not its exact position. It's accurate to about 5 km and can be up to 20 minutes old.")
+        }
+    }
+}
+
 private struct NewClientSheet: View {
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var grants: Set<Integration> = []
+    @State private var locationPrecision: LocationPrecision = .precise
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -370,6 +398,9 @@ private struct NewClientSheet: View {
                         Text("Nothing is selected by default. You can change these later.")
                     }
                 }
+                if grants.contains(.location) {
+                    LocationPrecisionSection(precision: $locationPrecision, disabled: model.isMutating)
+                }
             }
             .formStyle(.grouped)
 
@@ -378,7 +409,7 @@ private struct NewClientSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Create Client") {
-                    model.createClient(name: name, grants: grants)
+                    model.createClient(name: name, grants: grants, locationPrecision: locationPrecision)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
