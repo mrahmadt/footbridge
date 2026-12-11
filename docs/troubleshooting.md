@@ -67,7 +67,7 @@ Footbridge's log is `~/Library/Application Support/Footbridge/engine.log`. It co
 | **Needs a tailnet setting** | Turn on HTTPS certificates or allow Funnel, as the message says, then wait up to 20 seconds. |
 | **Reconnecting** | The network changed or the Mac woke from sleep. Wait; it recovers by itself. |
 
-**The public address doesn't answer.** Remote access is off, the service is stopped, or the Mac is asleep or offline. Requests can't reach a sleeping Mac. See [Public remote access](remote-access.md).
+**The public address doesn't answer.** Remote access is off, the service is stopped, or the Mac is asleep or offline. Requests can't reach a sleeping Mac. If the Mac sleeps while idle, check that it's plugged in and **Keep this Mac awake while plugged in** is on under **Settings › Server**. See [Public remote access](remote-access.md).
 
 ## Webhooks
 

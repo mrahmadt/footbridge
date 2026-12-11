@@ -31,7 +31,7 @@ Footbridge runs in the menu bar and has no Dock icon. Select its menu-bar icon t
 1. **Permissions.** Request the permissions for the apps you plan to use. macOS asks once for each. Full Disk Access can't be requested by an app; use **Open System Settings** and switch Footbridge on. See [Permissions and privacy](permissions-and-privacy.md) for what each one is for.
 2. **Integrations.** Integrations you won't use can be turned off for every client.
 3. **Clients.** Create a client for each app that will connect, choose its integrations, and copy its key and configuration. The key is shown once. See [Connecting clients](clients.md).
-4. **Server.** Optionally, turn on **Open Footbridge at login**. macOS may ask you to allow it in **System Settings › General › Login Items**.
+4. **Server.** Optionally, turn on **Open Footbridge at login**. macOS may ask you to allow it in **System Settings › General › Login Items**. **Keep this Mac awake while plugged in** is on by default. Turn it off to let the Mac follow its usual idle sleep settings while the service runs.
 
 The engine listens only on `127.0.0.1:39281` until you turn on private-network or public remote access.
 

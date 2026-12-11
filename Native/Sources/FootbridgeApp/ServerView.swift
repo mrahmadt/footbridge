@@ -8,6 +8,7 @@ struct ServerSettings: View {
     var body: some View {
         Form {
             LocalServerSection(model: model)
+            SleepSection(model: model)
             if let settings = model.settings {
                 NetworkSection(model: model, saved: settings.network, localPort: settings.localPort)
                     .id(settings.network)
@@ -97,6 +98,28 @@ private struct LocalServerSection: View {
             return
         }
         model.setLocalPort(value)
+    }
+}
+
+private struct SleepSection: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Section {
+            Toggle("Keep this Mac awake while plugged in", isOn: Binding(
+                get: { model.keepsMacAwake },
+                set: { model.setKeepsMacAwake($0) }
+            ))
+            if model.keepsMacAwake, !model.isOnAdapterPower {
+                Text("Footbridge can only keep this Mac awake when it can confirm adapter power.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } header: {
+            Text("Sleep")
+        } footer: {
+            Text("Clients can't connect, and new messages aren't detected, while the Mac is asleep. When this is on, the Mac doesn't go to sleep on its own while the service is on and the Mac is plugged in. The display can still turn off. Closing the lid or choosing Sleep still puts the Mac to sleep.")
+        }
     }
 }
 
