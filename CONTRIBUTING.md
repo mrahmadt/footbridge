@@ -16,7 +16,7 @@ Thanks for helping. This guide covers building, testing, and the rules every cha
 
 - A Mac with Apple silicon running macOS 14 or later.
 - Xcode 15 or later. Development and CI currently use Xcode 26.
-- Go 1.27.4 or later.
+- Go 1.27.4 or later. Use the `toolchain` version in `go.mod` for release builds and license-inventory checks; the generated inventory records the compiler version.
 - Python 3, for the license inventory.
 
 ## Build and test
