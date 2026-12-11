@@ -109,6 +109,19 @@ This keeps the client's context small when it doesn't need the full tool list in
 
 Turn it on per client under **Results › Low-context mode**.
 
+## Packages for other platforms
+
+The repository carries listing files for MCP directories and agent platforms. They contain no new behavior: each one starts the same `footbridge-engine stdio` relay and needs the Footbridge app installed and running. These packages are not part of the tested-clients list below.
+
+| File | Used by |
+|---|---|
+| `server.json` | The official MCP Registry. It points to the MCP Bundle attached to the release |
+| `integrations/mcpb/manifest.json` | The MCP Bundle (`.mcpb`). `Scripts/package-mcpb.sh /path/to/Footbridge.app` packs the relay from a release build |
+| `gemini-extension.json` | Gemini CLI extensions |
+| `integrations/hermes/` | A Hermes Agent plugin: the relay plus a skill for using the tools safely |
+| `integrations/openclaw/footbridge/` | An OpenClaw skill that registers the relay with `openclaw mcp add` |
+| `llms-install.md` | Setup steps for an agent that installs MCP servers from a README |
+
 ## Managing access
 
 | Action | Where | Effect |

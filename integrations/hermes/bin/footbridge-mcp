@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts the Footbridge stdio relay that ships inside the Footbridge Mac app.
+# Hermes portable plugins may only name a bare executable or a path inside the
+# plugin, so this launcher finds the installed app and replaces itself with it.
+for app in "/Applications/Footbridge.app" "$HOME/Applications/Footbridge.app"; do
+  engine="$app/Contents/Helpers/footbridge-engine"
+  if [ -x "$engine" ]; then
+    exec "$engine" stdio
+  fi
+done
+echo "Footbridge is not installed. Download it from https://github.com/mrahmadt/footbridge/releases/latest and open it." >&2
+exit 1

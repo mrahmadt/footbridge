@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "footbridge": {
+      "type": "stdio",
+      "command": "./bin/footbridge-mcp",
+      "env": {
+        "FOOTBRIDGE_API_KEY": "${FOOTBRIDGE_API_KEY}"
+      }
+    }
+  }
+}

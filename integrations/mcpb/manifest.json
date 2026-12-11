@@ -1,0 +1,64 @@
+{
+  "manifest_version": "0.3",
+  "name": "footbridge",
+  "display_name": "Footbridge",
+  "version": "0.1.0",
+  "description": "Mac MCP server for SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts and more.",
+  "long_description": "Footbridge is a macOS menu-bar app that gives AI assistants access to the Apple apps on your Mac: Messages (SMS and iMessage), iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather. This bundle contains the small relay that connects your assistant to the Footbridge app. You need the Footbridge app installed and running, and an API key from Settings > Clients. Each client gets its own key and only the apps you switch on for it.",
+  "author": {
+    "name": "The Footbridge Authors",
+    "url": "https://github.com/mrahmadt/footbridge"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mrahmadt/footbridge.git"
+  },
+  "homepage": "https://github.com/mrahmadt/footbridge",
+  "documentation": "https://github.com/mrahmadt/footbridge/blob/main/docs/clients.md",
+  "support": "https://github.com/mrahmadt/footbridge/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/footbridge-engine",
+    "mcp_config": {
+      "command": "${__dirname}/server/footbridge-engine",
+      "args": ["stdio"],
+      "env": {
+        "FOOTBRIDGE_API_KEY": "${user_config.api_key}"
+      }
+    }
+  },
+  "tools_generated": true,
+  "keywords": [
+    "macos",
+    "apple",
+    "messages",
+    "sms",
+    "imessage",
+    "icloud-drive",
+    "reminders",
+    "notes",
+    "mail",
+    "calendar",
+    "contacts",
+    "shortcuts",
+    "maps",
+    "weather"
+  ],
+  "license": "Apache-2.0",
+  "privacy_policies": [
+    "https://github.com/mrahmadt/footbridge/blob/main/docs/permissions-and-privacy.md"
+  ],
+  "compatibility": {
+    "platforms": ["darwin"]
+  },
+  "user_config": {
+    "api_key": {
+      "type": "string",
+      "title": "Footbridge API key",
+      "description": "The key Footbridge issued for this client in Settings > Clients. Footbridge must be installed and running.",
+      "sensitive": true,
+      "required": true
+    }
+  }
+}

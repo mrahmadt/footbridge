@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mrahmadt/footbridge",
+  "title": "Footbridge",
+  "description": "Mac MCP server for SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts and more",
+  "repository": {
+    "url": "https://github.com/mrahmadt/footbridge",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/mrahmadt/footbridge",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/mrahmadt/footbridge/releases/download/v0.1.0/footbridge-0.1.0-darwin-arm64.mcpb",
+      "fileSha256": "d6e46d9edc2937baceb1c26ebb544222443446f8110eb897c33ecfa59940c2cf",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "FOOTBRIDGE_API_KEY",
+          "description": "The API key Footbridge issued for this client in Settings > Clients. The Footbridge app must be installed and running.",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

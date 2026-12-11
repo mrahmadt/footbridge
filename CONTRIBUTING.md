@@ -9,7 +9,8 @@ Thanks for helping. This guide covers building, testing, and the rules every cha
 | `Native/` | Swift package: the menu-bar app (`FootbridgeApp`) and the native bridge (`FootbridgeNative`, `footbridge-native-bridge`) that talks to EventKit, Contacts, MapKit, the apps' scripting interfaces, and the read-only Messages and Mail readers. Location is the exception: the app reads it, because macOS doesn't extend the app's Location Services access to the bridge |
 | `engine/` | Go engine: MCP server and transports, client identity and grants, OAuth, tool definitions, interactive views, webhooks, private-network and remote access |
 | `engine/internal/apps/views/` | MCP Apps views, embedded into the engine |
-| `Scripts/` | Development build, release build, and license inventory |
+| `Scripts/` | Development build, release build, MCP Bundle packaging, and license inventory |
+| `integrations/` | Listing packages for MCP directories and agent platforms: the MCP Bundle manifest, a Hermes plugin, and an OpenClaw skill. They start the same stdio relay and add no behavior |
 | `docs/` | User and developer documentation |
 
 ## Requirements
@@ -58,6 +59,7 @@ The application icon is drawn by `Scripts/make-app-icon.swift`. After changing t
 1. Once on the release Mac, run `swift build --package-path Native` and `Native/.build/artifacts/native/Sparkle/bin/generate_keys --account dev.footbridge.Footbridge`. Keep the private Ed25519 key in Keychain and back it up securely. Do not commit it. The release builder reads the public key for the app; the Sparkle tools use the private key for signing.
 2. Set `CFBundleShortVersionString` (`X.Y.Z`) and **increase `CFBundleVersion`** in `Native/AppInfo.plist`. About displays both; Sparkle compares build numbers. Run the signed, notarized release build. Only that build embeds the feed URL and public key before signing, and generates `dist/appcast.xml` against the final stapled DMG.
 3. Attach `appcast.xml`, `Footbridge-X.Y.Z-arm64.dmg`, and its checksum to **the same draft GitHub Release** with tag `vX.Y.Z`. Publish as **Latest** only once all assets are attached. The app requests `https://github.com/mrahmadt/footbridge/releases/latest/download/appcast.xml`; the signed feed points to the immutable tag's DMG. Both must be publicly readable without credentials. Never edit the generated XML or replace the DMG after signing.
+4. For MCP directories, pack the relay from the notarized app with `Scripts/package-mcpb.sh /path/to/Footbridge.app`, attach the `.mcpb` to the release, then update `version`, the bundle URL, and `fileSha256` in `server.json` and the versions in `gemini-extension.json` and `integrations/`, and run the **Publish to the MCP Registry** workflow.
 
 Ad-hoc, development, and non-notarized disk images are notice-only. They never generate a publishable update feed. To exercise installation locally without a production key or changing an installed Footbridge, run `swift build --package-path Native` followed by `python3 Scripts/tests/signed-update.py`.
 

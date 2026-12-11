@@ -1,0 +1,22 @@
+{
+  "name": "footbridge",
+  "version": "0.1.0",
+  "description": "Mac MCP server for SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts and more.",
+  "mcpServers": {
+    "footbridge": {
+      "command": "/Applications/Footbridge.app/Contents/Helpers/footbridge-engine",
+      "args": ["stdio"],
+      "env": {
+        "FOOTBRIDGE_API_KEY": "$FOOTBRIDGE_API_KEY"
+      }
+    }
+  },
+  "settings": [
+    {
+      "name": "Footbridge API key",
+      "description": "The key Footbridge issued for this client in Settings > Clients. The Footbridge app must be installed and running.",
+      "envVar": "FOOTBRIDGE_API_KEY",
+      "sensitive": true
+    }
+  ]
+}
