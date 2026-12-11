@@ -11,9 +11,9 @@ Footbridge 0.1.0 is a pre-release. It has been run on one Apple Silicon Mac with
 - **Clients with single-type schemas.** Some optional tool fields are declared as `"type": ["null", …]`. That is valid JSON Schema, but clients that accept only one type per field may reject or simplify those tools.
 - **macOS 14 and 15.** Footbridge is built for macOS 14 and later but has only been run on macOS 26.
 - **Remote access from another network.** Public remote access was tested from the same Mac through the provider's public address, not from a separate network.
-- **Incoming webhooks.** One real forwarded SMS reached a receiver about 0.6 seconds after local observation. Mail from another sender and timing across sleep/wake remain unverified.
+- **Incoming webhooks.** One real email from another sender and one real forwarded SMS each reached a receiver within a second of local observation. These are single samples; timing across sleep/wake remains unverified.
 - **Large libraries.** Performance with very large Mail and Messages libraries hasn't been measured across the range of real Apple databases and hardware.
-- **Notarization and installation.** There is no notarized release yet. A fresh installation on a second Mac remains unverified.
+- **Installation on another Mac.** The 0.1.0 release is signed with a Developer ID and notarized by Apple. A fresh installation on a second Mac remains unverified.
 
 ## Platform
 

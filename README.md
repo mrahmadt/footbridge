@@ -13,7 +13,7 @@ Footbridge is a menu-bar app that connects AI assistants such as Claude and Chat
 </div>
 
 > [!NOTE]
-> Footbridge 0.1.0 is a pre-release. There is no public download yet, so for now you [build it from source](#install). It has been run on one Mac with macOS 26; macOS 14 and 15 are untested. See [known limitations](docs/known-limitations.md).
+> Footbridge 0.1.0 is a pre-release. [Download it](https://github.com/mrahmadt/footbridge/releases/latest) from GitHub Releases. It has been run on one Mac with macOS 26; macOS 14 and 15 are untested. See [known limitations](docs/known-limitations.md).
 
 ## How it works
 
@@ -125,7 +125,13 @@ Every request needs the client's key or an OAuth sign-in that you approve on the
 
 ## Install
 
-There is no public release yet. Until there is one, build the app from source. You need Xcode 15 or later and Go 1.27.4 or later.
+1. Download `Footbridge-0.1.0-arm64.dmg` from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest).
+2. Open it and drag **Footbridge** to **Applications**.
+3. Open Footbridge from Applications.
+
+The app is signed with a Developer ID and notarized by Apple, and it updates itself from GitHub Releases. [Installing Footbridge](docs/install.md) covers checksums and updates.
+
+To build from source instead, you need Xcode 15 or later and Go 1.27.4 or later:
 
 ```sh
 git clone https://github.com/mrahmadt/footbridge.git
@@ -134,7 +140,7 @@ Scripts/build-development-app.sh --install
 open ~/Applications/Footbridge.app
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers code signing and tests. Signed releases will install from a disk image, as described in [Installing Footbridge](docs/install.md), and need neither Xcode nor Go.
+[CONTRIBUTING.md](CONTRIBUTING.md) covers code signing and tests.
 
 ## Quickstart
 

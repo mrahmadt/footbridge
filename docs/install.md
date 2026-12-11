@@ -10,9 +10,7 @@ You don't need Xcode, Homebrew, Node, Python, or Go. The app includes everything
 
 ## Install
 
-No public release is available yet. These steps are for a future signed, notarized release; the local pre-release images are for testing only.
-
-1. Download `Footbridge-<version>-arm64.dmg` from the project's GitHub Releases page.
+1. Download `Footbridge-<version>-arm64.dmg` from the project's [GitHub Releases](https://github.com/mrahmadt/footbridge/releases/latest) page.
 2. Optionally, check the download against the published `.sha256` file:
 
    ```sh
