@@ -22,5 +22,6 @@ let package = Package(
             name: "FootbridgeNativeTests",
             dependencies: ["FootbridgeNative"]
         ),
+        .testTarget(name: "FootbridgeAppTests", dependencies: ["FootbridgeApp"]),
     ]
 )

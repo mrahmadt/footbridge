@@ -118,6 +118,7 @@ enum PermissionStatus: Equatable {
     case granted
     case notRequested
     case requesting
+    case checking
     case denied
     case restricted
     case limited(String)
@@ -130,6 +131,7 @@ enum PermissionStatus: Equatable {
         case .granted: "Allowed"
         case .notRequested: "Not requested"
         case .requesting: "Waiting for your answer…"
+        case .checking: "Checking…"
         case .denied: "Denied"
         case .restricted: "Restricted by macOS"
         case .limited(let detail): detail
@@ -144,18 +146,28 @@ enum PermissionStatus: Equatable {
 
 @MainActor
 final class PermissionCenter: ObservableObject {
+    /// Starts a Local Network check and returns the object to keep alive until it completes.
+    typealias LocalNetworkCheck = (@escaping (PermissionStatus) -> Void) -> AnyObject
+
+    /// Set once macOS has answered for Local Network, so checking at launch doesn't show its prompt.
+    static let localNetworkAnsweredKey = "permissions.localNetworkAnswered"
+
     @Published private(set) var statuses: [PermissionKind: PermissionStatus] = [:]
 
     var onContactsChanged: (() -> Void)?
 
+    private let defaults: UserDefaults
+    private let startLocalNetworkCheck: LocalNetworkCheck
     private let eventStore = EKEventStore()
-    private var localNetworkProbe: LocalNetworkProbe?
+    private var localNetworkCheck: AnyObject?
     private lazy var locationAuthorization = LocationAuthorization { [weak self] status in
         self?.statuses[.location] = status
     }
     private var activationObserver: NSObjectProtocol?
 
-    init() {
+    init(defaults: UserDefaults = .standard, localNetworkCheck: LocalNetworkCheck? = nil) {
+        self.defaults = defaults
+        startLocalNetworkCheck = localNetworkCheck ?? Self.probeLocalNetwork
         refreshAll()
         activationObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
@@ -177,6 +189,7 @@ final class PermissionCenter: ObservableObject {
     func refreshAll() {
         for kind in PermissionKind.allCases where status(for: kind) != .requesting {
             if kind == .localNetwork {
+                refreshLocalNetwork()
                 continue
             }
             if kind == .location {
@@ -188,9 +201,6 @@ final class PermissionCenter: ObservableObject {
             } else {
                 statuses[kind] = Self.currentStatus(for: kind)
             }
-        }
-        if statuses[.localNetwork] == nil {
-            statuses[.localNetwork] = .notRequested
         }
     }
 
@@ -230,15 +240,43 @@ final class PermissionCenter: ObservableObject {
             locationAuthorization.request()
         case .localNetwork:
             statuses[kind] = .requesting
-            let probe = LocalNetworkProbe { [weak self] result in
-                DispatchQueue.main.async {
-                    self?.statuses[kind] = result
-                    self?.localNetworkProbe = nil
+            checkLocalNetwork()
+        }
+    }
+
+    /// macOS has no API that reports Local Network access, and checking before the person has answered shows the prompt.
+    /// So a check runs on its own only after an earlier check recorded an answer.
+    private func refreshLocalNetwork() {
+        guard defaults.bool(forKey: Self.localNetworkAnsweredKey) else {
+            if statuses[.localNetwork] == nil {
+                statuses[.localNetwork] = .notRequested
+            }
+            return
+        }
+        if statuses[.localNetwork] == nil {
+            statuses[.localNetwork] = .checking
+        }
+        checkLocalNetwork()
+    }
+
+    private func checkLocalNetwork() {
+        guard localNetworkCheck == nil else { return }
+        localNetworkCheck = startLocalNetworkCheck { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.localNetworkCheck = nil
+                self.statuses[.localNetwork] = result
+                if result == .granted || result == .denied {
+                    self.defaults.set(true, forKey: Self.localNetworkAnsweredKey)
                 }
             }
-            localNetworkProbe = probe
-            probe.start()
         }
+    }
+
+    private static func probeLocalNetwork(completion: @escaping (PermissionStatus) -> Void) -> AnyObject {
+        let probe = LocalNetworkProbe(completion: completion)
+        probe.start()
+        return probe
     }
 
     func canRequestInApp(_ kind: PermissionKind) -> Bool {

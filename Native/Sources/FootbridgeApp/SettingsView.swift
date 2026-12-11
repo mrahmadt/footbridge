@@ -271,7 +271,7 @@ private struct PermissionRow: View {
 
     @ViewBuilder
     private func action(for status: PermissionStatus) -> some View {
-        if status == .requesting {
+        if status == .requesting || status == .checking {
             ProgressView()
                 .controlSize(.small)
         } else if status.isGranted {
@@ -296,7 +296,7 @@ private struct PermissionRow: View {
     private func tint(for status: PermissionStatus) -> Color {
         switch status {
         case .granted: Palette.grassGreen
-        case .notRequested, .requesting, .appNotRunning, .limited: Palette.chromeYellow
+        case .notRequested, .requesting, .checking, .appNotRunning, .limited: Palette.chromeYellow
         default: Palette.oxideOrange
         }
     }
