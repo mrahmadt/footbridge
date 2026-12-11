@@ -2,6 +2,8 @@ module github.com/mrahmadt/footbridge
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-jose/go-jose/v4 v4.1.9

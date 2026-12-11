@@ -69,6 +69,7 @@ fi
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$NATIVE/AppInfo.plist")
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$NATIVE/AppInfo.plist")
+MIN_MACOS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$NATIVE/AppInfo.plist")
 SUFFIX=""
 [ "$DMG_NOTARY" = 0 ] && SUFFIX="-DMG-NOT-NOTARIZED"
 [ "$APP_NOTARY" = none ] && SUFFIX="-NOT-NOTARIZED"
@@ -86,7 +87,11 @@ BIN=$(swift build --package-path "$NATIVE" --configuration release --arch arm64 
 
 echo "==> Building engine"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
-(cd "$ROOT" && GOOS=darwin GOARCH=arm64 go build -trimpath -tags "$ENGINE_TAGS" \
+# Include the target in cgo's flags so cached objects from a newer SDK aren't reused.
+(cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS" \
+    CGO_CFLAGS="$(go env CGO_CFLAGS) -mmacosx-version-min=$MIN_MACOS" \
+    CGO_LDFLAGS="$(go env CGO_LDFLAGS) -mmacosx-version-min=$MIN_MACOS" \
+    GOOS=darwin GOARCH=arm64 go build -trimpath -tags "$ENGINE_TAGS" \
     -ldflags "-s -w -X main.version=$VERSION" -o "$APP/Contents/Helpers/footbridge-engine" ./engine/cmd/footbridge-engine)
 
 # The remote-access library must not contain its log or network-flow uploaders.
@@ -116,6 +121,8 @@ python3 "$ROOT/Scripts/license-inventory.py" \
 
 for exe in "$APP/Contents/MacOS/FootbridgeApp" "$APP/Contents/Helpers/footbridge-native-bridge" "$APP/Contents/Helpers/footbridge-engine"; do
     lipo -archs "$exe" | grep -qx "arm64" || fail "$(basename "$exe") is not an arm64-only binary"
+    actual=$(xcrun vtool -show-build "$exe" | awk '$1 == "minos" {print $2}')
+    [ "$actual" = "$MIN_MACOS" ] || fail "$(basename "$exe") targets macOS $actual, expected $MIN_MACOS"
 done
 
 echo "==> Signing (identity: $IDENTITY)"
