@@ -35,11 +35,11 @@ private struct IntegrationRow: View {
         let missing = integration.permissions.filter { !permissions.status(for: $0).isGranted }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: integration.symbol)
-                    .font(.title3)
+                IntegrationIcon(integration: integration, size: 24)
                     .frame(width: 26)
                     .foregroundStyle(enabled ? Palette.teal : .secondary)
-                    .accessibilityHidden(true)
+                    .saturation(enabled ? 1 : 0)
+                    .opacity(enabled ? 1 : 0.6)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(integration.title)
                         .fontWeight(.medium)

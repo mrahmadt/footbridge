@@ -237,11 +237,18 @@ private struct PermissionRow: View {
     var body: some View {
         let status = permissions.status(for: kind)
         HStack(alignment: .center, spacing: 14) {
-            Image(systemName: kind.symbol)
-                .font(.title3)
-                .frame(width: 26)
-                .foregroundStyle(Palette.teal)
-                .accessibilityHidden(true)
+            Group {
+                switch kind.icon {
+                case .integration(let integration):
+                    IntegrationIcon(integration: integration, size: 24)
+                case .system(let name):
+                    Image(systemName: name)
+                        .font(.title3)
+                }
+            }
+            .frame(width: 26)
+            .foregroundStyle(Palette.teal)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(kind.title)
                     .fontWeight(.medium)

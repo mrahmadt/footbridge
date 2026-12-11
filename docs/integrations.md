@@ -8,6 +8,7 @@ In the tables below, **Changes data** marks tools that change Apple-app data or 
 
 ## Conventions
 
+- **Icons.** Footbridge shows the installed Apple app's icon when macOS can find it. Services such as iCloud Drive and Location, and apps that aren't installed, use SF Symbols.
 - **Dates and times.** Inputs accept RFC 3339 timestamps (`2026-03-14T09:30:00+01:00`), local times without an offset (`2026-03-14T09:30`), or dates (`2026-03-14`). Values without an offset use the Mac's time zone. Outputs use RFC 3339 with an offset.
 - **Pagination.** List and search tools return at most `limit` results (default 50, maximum 200) and a `next_cursor` when more exist. Pass `next_cursor` back as `cursor` with the same filters. A cursor used with different filters is rejected.
 - **Identifiers.** Use the identifiers that tools return, such as `event_id`, `reminder_id`, `note_id`, `message_id`, and `chat_id`. Some change when the underlying item moves, as noted below.

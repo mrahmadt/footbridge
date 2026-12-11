@@ -100,8 +100,9 @@ private struct ClientRow: View {
             Spacer(minLength: 12)
             HStack(spacing: 6) {
                 ForEach(client.grantedIntegrations) { integration in
-                    Image(systemName: integration.symbol)
-                        .foregroundStyle(model.isIntegrationEnabled(integration) ? Palette.teal : .secondary)
+                    IntegrationIcon(integration: integration, size: 14)
+                        .saturation(model.isIntegrationEnabled(integration) ? 1 : 0)
+                        .opacity(model.isIntegrationEnabled(integration) ? 1 : 0.5)
                         .help(integration.title)
                 }
             }
@@ -313,10 +314,9 @@ private struct GrantToggle: View {
             set: { model.setGrant(integration, enabled: $0, for: client) }
         )) {
             HStack(spacing: 10) {
-                Image(systemName: integration.symbol)
+                IntegrationIcon(integration: integration, size: 16)
                     .frame(width: 20)
                     .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(integration.title)
                     if !globallyEnabled {
@@ -375,10 +375,9 @@ private struct NewClientSheet: View {
                             set: { if $0 { grants.insert(integration) } else { grants.remove(integration) } }
                         )) {
                             HStack(spacing: 10) {
-                                Image(systemName: integration.symbol)
+                                IntegrationIcon(integration: integration, size: 16)
                                     .frame(width: 20)
                                     .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
                                 Text(integration.title)
                                 if !model.isIntegrationEnabled(integration) {
                                     Text("Off for all clients")

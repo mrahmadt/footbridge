@@ -143,10 +143,9 @@ private struct SubscriptionRow: View {
     var body: some View {
         HStack(spacing: 12) {
             StateDot(color: dotColor)
-            Image(systemName: subscription.integration.symbol)
+            IntegrationIcon(integration: subscription.integration.integration, size: 16)
                 .frame(width: 20)
                 .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(subscription.name)
                     .fontWeight(.medium)
@@ -232,10 +231,9 @@ private struct DetectionRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 StateDot(color: dotColor)
-                Image(systemName: source.symbol)
+                IntegrationIcon(integration: source.integration, size: 16)
                     .frame(width: 20)
                     .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
                 Text(source.title)
                     .fontWeight(.medium)
                 Spacer()
@@ -331,7 +329,11 @@ private struct SubscriptionDetail: View {
                 .toggleStyle(.switch)
                 LabeledContent("Client", value: model.client(withID: subscription.clientId)?.name ?? "Unknown client")
                 LabeledContent("Integration") {
-                    Label(subscription.integration.title, systemImage: subscription.integration.symbol)
+                    Label {
+                        Text(subscription.integration.title)
+                    } icon: {
+                        IntegrationIcon(integration: subscription.integration.integration)
+                    }
                 }
                 if let reason = subscription.authorizationError {
                     Label(WebhookText.authorization(reason, source: subscription.integration) + " Queued deliveries were cancelled.", systemImage: "exclamationmark.triangle")
@@ -805,7 +807,12 @@ private struct NewSubscriptionForm: View {
             Section {
                 Picker("Integration", selection: $source) {
                     ForEach(WebhookSource.allCases) { source in
-                        Label(source.title, systemImage: source.symbol).tag(source)
+                        Label {
+                            Text(source.title)
+                        } icon: {
+                            IntegrationIcon(integration: source.integration)
+                        }
+                        .tag(source)
                     }
                 }
                 .pickerStyle(.segmented)

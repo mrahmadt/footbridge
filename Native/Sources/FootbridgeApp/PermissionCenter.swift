@@ -68,20 +68,23 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    enum Icon {
+        case integration(Integration)
+        case system(String)
+    }
+
+    var icon: Icon {
         switch self {
-        case .contacts: "person.crop.rectangle"
-        case .calendars: "calendar"
-        case .reminders: "checklist"
-        case .location: "location"
-        case .mailAutomation: "envelope"
-        case .notesAutomation: "note.text"
-        case .messagesAutomation: "message"
-        case .calendarAutomation: "calendar.badge.clock"
-        case .remindersAutomation: "checklist.checked"
-        case .shortcutsAutomation: "square.2.layers.3d"
-        case .fullDiskAccess: "externaldrive"
-        case .localNetwork: "network"
+        case .contacts: .integration(.contacts)
+        case .calendars, .calendarAutomation: .integration(.calendar)
+        case .reminders, .remindersAutomation: .integration(.reminders)
+        case .mailAutomation: .integration(.mail)
+        case .notesAutomation: .integration(.notes)
+        case .messagesAutomation: .integration(.messages)
+        case .shortcutsAutomation: .integration(.shortcuts)
+        case .location: .system("location")
+        case .fullDiskAccess: .system("externaldrive")
+        case .localNetwork: .system("network")
         }
     }
 

@@ -228,7 +228,6 @@ enum WebhookSource: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
     var integration: Integration { self == .mail ? .mail : .messages }
     var title: String { integration.title }
-    var symbol: String { integration.symbol }
 }
 
 struct WebhookGap: Codable, Equatable, Hashable {

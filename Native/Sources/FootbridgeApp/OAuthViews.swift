@@ -100,10 +100,9 @@ struct OAuthConsentSheet: View {
                                 set: { if $0 { grants.insert(integration) } else { grants.remove(integration) } }
                             )) {
                                 HStack(spacing: 10) {
-                                    Image(systemName: integration.symbol)
+                                    IntegrationIcon(integration: integration, size: 16)
                                         .frame(width: 20)
                                         .foregroundStyle(.secondary)
-                                        .accessibilityHidden(true)
                                     Text(integration.title)
                                     if !model.isIntegrationEnabled(integration) {
                                         Text("Off for all clients")
