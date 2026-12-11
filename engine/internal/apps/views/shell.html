@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>{{TITLE}}</title>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<main id="app" data-view="{{VIEW_NAME}}"></main>
+<p id="announce" class="visually-hidden" role="status" aria-live="polite"></p>
+<script>
+{{RUNTIME}}
+</script>
+<script>
+{{VIEW}}
+</script>
+</body>
+</html>

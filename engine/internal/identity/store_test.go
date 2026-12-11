@@ -1,0 +1,272 @@
+package identity
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNewClientHasNoIntegrationAccess(t *testing.T) {
+	store := openTestStore(t)
+	client, key, err := store.CreateClient("Test client")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := store.Authorize(key, Contacts); !errors.Is(err, ErrIntegrationDenied) {
+		t.Fatalf("Authorize() error = %v, want ErrIntegrationDenied", err)
+	}
+	if client.IntegrationGrants[Contacts] {
+		t.Fatal("new client unexpectedly has Contacts access")
+	}
+}
+
+func TestAuthorizationRequiresGlobalAndClientGrant(t *testing.T) {
+	store := openTestStore(t)
+	client, key, err := store.CreateClient("Test client")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.SetGrant(client.ID, Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Authorize(key, Contacts); !errors.Is(err, ErrIntegrationDenied) {
+		t.Fatalf("Authorize() with global integration disabled: %v", err)
+	}
+
+	if err := store.SetIntegrationEnabled(Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	authorized, err := store.Authorize(key, Contacts)
+	if err != nil {
+		t.Fatalf("Authorize() with both grants enabled: %v", err)
+	}
+	if authorized.ID != client.ID {
+		t.Fatalf("Authorize() client ID = %q, want %q", authorized.ID, client.ID)
+	}
+
+	if err := store.SetIntegrationEnabled(Contacts, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Authorize(key, Contacts); !errors.Is(err, ErrIntegrationDenied) {
+		t.Fatalf("Authorize() after global disable: %v", err)
+	}
+}
+
+func TestCredentialRotationPreservesClientGrantAndInvalidatesOldKey(t *testing.T) {
+	store := openTestStore(t)
+	client, oldKey, err := store.CreateClient("Test client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetIntegrationEnabled(Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetGrant(client.ID, Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	principal, err := store.Authenticate(oldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newKey, err := store.RotateCredential(client.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newKey == oldKey {
+		t.Fatal("RotateCredential() returned the old key")
+	}
+	if _, err := store.Authorize(oldKey, Contacts); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("Authorize() with rotated key: %v", err)
+	}
+	if _, err := store.AuthorizePrincipal(principal, Contacts); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("AuthorizePrincipal() after rotation: %v", err)
+	}
+	if _, err := store.Authorize(newKey, Contacts); err != nil {
+		t.Fatalf("Authorize() with new key: %v", err)
+	}
+}
+
+func TestRevocationImmediatelyDeniesAuthorization(t *testing.T) {
+	store := openTestStore(t)
+	client, key, err := store.CreateClient("Test client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetIntegrationEnabled(Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetGrant(client.ID, Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Authorize(key, Contacts); err != nil {
+		t.Fatalf("Authorize() before revocation: %v", err)
+	}
+
+	if err := store.RevokeCredential(client.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Authorize(key, Contacts); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("Authorize() after revocation: %v", err)
+	}
+}
+
+func TestCredentialIsNotPersistedAndGrantsSurviveRestart(t *testing.T) {
+	path := privateStorePath(t)
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, key, err := store.CreateClient("Test client")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetIntegrationEnabled(Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetGrant(client.ID, Contacts, true); err != nil {
+		t.Fatal(err)
+	}
+
+	persisted, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(persisted) == 0 || bytes.Contains(persisted, []byte(key)) {
+		t.Fatal("credential was persisted in the client store")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("client store permissions = %04o, want 0600", info.Mode().Perm())
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.Authorize(key, Contacts); err != nil {
+		t.Fatalf("Authorize() after reopening store: %v", err)
+	}
+}
+
+func TestUnknownIntegrationIsRejected(t *testing.T) {
+	store := openTestStore(t)
+	if err := store.SetIntegrationEnabled(Integration("shell"), true); !errors.Is(err, ErrUnknownIntegration) {
+		t.Fatalf("SetIntegrationEnabled() error = %v, want ErrUnknownIntegration", err)
+	}
+}
+
+func TestOpenStoreRejectsNonPrivateDirectoryWithoutChangingIt(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := OpenStore(filepath.Join(dir, "clients.json")); err == nil {
+		t.Fatal("OpenStore() succeeded in a non-private directory")
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Fatalf("directory permissions changed to %04o", info.Mode().Perm())
+	}
+}
+
+func openTestStore(t *testing.T) *Store {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(filepath.Join(dir, "clients.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+func privateStorePath(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "clients.json")
+}
+
+func TestVersionOneStoreMigratesWithoutGrantingNewIntegrations(t *testing.T) {
+	path := privateStorePath(t)
+	v1 := `{"version":1,"enabled_integrations":{"contacts":true},"clients":{"abc":{"id":"abc","name":"Old","created_at":"2026-01-01T00:00:00Z","active":true,"integration_grants":{"contacts":true},"credential_digest":"` + credentialDigest("old-key") + `"}}}`
+	if err := os.WriteFile(path, []byte(v1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("OpenStore(v1) error = %v", err)
+	}
+	if _, err := store.Authorize("old-key", Contacts); err != nil {
+		t.Fatalf("existing grant lost during migration: %v", err)
+	}
+	for _, integration := range AllIntegrations {
+		if integration == Contacts {
+			continue
+		}
+		if _, err := store.Authorize("old-key", integration); !errors.Is(err, ErrIntegrationDenied) {
+			t.Fatalf("migrated client gained %s access: %v", integration, err)
+		}
+	}
+	persisted, _ := os.ReadFile(path)
+	if !bytes.Contains(persisted, []byte(`"version": 2`)) {
+		t.Fatal("migrated store was not persisted as version 2")
+	}
+}
+
+func TestInteractiveDefaultDoesNotOverrideExplicitClientPreference(t *testing.T) {
+	store := openTestStore(t)
+	inherit, inheritKey, _ := store.CreateClient("Inherit")
+	explicit, explicitKey, _ := store.CreateClient("Explicit")
+	if err := store.SetClientPreferences(explicit.ID, InteractiveUIOn, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetInteractiveUIDefault(false); err != nil {
+		t.Fatal(err)
+	}
+	inheritPrincipal, _ := store.Authenticate(inheritKey)
+	explicitPrincipal, _ := store.Authenticate(explicitKey)
+	inheritView, _ := store.ClientView(inheritPrincipal)
+	explicitView, _ := store.ClientView(explicitPrincipal)
+	if inheritView.InteractiveUI {
+		t.Fatalf("client %s inheriting default should follow it", inherit.ID)
+	}
+	if !explicitView.InteractiveUI || !explicitView.LowContext {
+		t.Fatal("explicit client preference was overwritten by the global default")
+	}
+}
+
+func TestOAuthPrincipalIsInvalidatedByRotationAndRevocation(t *testing.T) {
+	store := openTestStore(t)
+	client, key, _ := store.CreateClient("OAuth")
+	principal, _ := store.Authenticate(key)
+	oauth, err := store.OAuthPrincipal(client.ID, principal.Generation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RotateCredential(client.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.VerifyPrincipal(oauth); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatalf("OAuth principal survived rotation: %v", err)
+	}
+	if _, err := store.OAuthPrincipal(client.ID, principal.Generation()); !errors.Is(err, ErrInvalidCredential) {
+		t.Fatal("stale generation accepted")
+	}
+}

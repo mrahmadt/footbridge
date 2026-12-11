@@ -1,0 +1,42 @@
+{
+  "data": {
+    "account_id": "ACCOUNT-1",
+    "attachment_count": 1,
+    "body": null,
+    "body_state": "not_requested",
+    "cc": [
+      {
+        "address": "events@example.org",
+        "name": null
+      }
+    ],
+    "conversation_id": 5120,
+    "date_received": "2026-03-02T10:00:01Z",
+    "date_sent": "2026-03-02T09:59:21Z",
+    "from": {
+      "address": "dana@example.org",
+      "name": "Dana Reyes"
+    },
+    "internet_message_id": "<CAF7d1e2@mail.example.org>",
+    "mailbox": "INBOX",
+    "message_id": 1001,
+    "subject": "Venue options for the March offsite",
+    "to": [
+      {
+        "address": "owner@example.com",
+        "name": "Sam Owner"
+      }
+    ]
+  },
+  "event_id": "019cae0a-2a40-7c3d-b1e8-4f6a0d9e2c15",
+  "event_type": "mail.message.received",
+  "observed_at": "2026-03-02T10:00:03Z",
+  "occurred_at": "2026-03-02T10:00:01Z",
+  "schema_version": "1.0",
+  "source": {
+    "account_id": "ACCOUNT-1",
+    "instance_id": "4f0c2a9e-7d31-4b8e-a6f5-91c3e2d07b84",
+    "integration": "mail"
+  },
+  "subscription_id": "019cae0a-1f00-7a52-9c1e-5b0d2f7c3a41"
+}

@@ -1,0 +1,450 @@
+import AppKit
+import Contacts
+import CoreServices
+import EventKit
+import Foundation
+import Network
+
+enum PermissionKind: String, CaseIterable, Identifiable {
+    case contacts
+    case calendars
+    case reminders
+    case mailAutomation
+    case notesAutomation
+    case messagesAutomation
+    case calendarAutomation
+    case remindersAutomation
+    case shortcutsAutomation
+    case fullDiskAccess
+    case localNetwork
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .contacts: "Contacts"
+        case .calendars: "Calendars"
+        case .reminders: "Reminders"
+        case .mailAutomation: "Automation: Mail"
+        case .notesAutomation: "Automation: Notes"
+        case .messagesAutomation: "Automation: Messages"
+        case .calendarAutomation: "Automation: Calendar"
+        case .remindersAutomation: "Automation: Reminders"
+        case .shortcutsAutomation: "Automation: Shortcuts Events"
+        case .fullDiskAccess: "Full Disk Access"
+        case .localNetwork: "Local Network"
+        }
+    }
+
+    var purpose: String {
+        switch self {
+        case .contacts:
+            "Let clients you grant Contacts search, browse, create, and update contacts."
+        case .calendars:
+            "Read and change events for clients you grant Calendar."
+        case .reminders:
+            "Read and change reminders for clients you grant Reminders."
+        case .mailAutomation:
+            "Compose drafts, send, move, and open messages through Mail's scripting interface."
+        case .notesAutomation:
+            "Read, create, update, delete, and open notes through Notes' scripting interface."
+        case .messagesAutomation:
+            "Send messages through Messages' scripting interface."
+        case .calendarAutomation:
+            "Show an event in the Calendar app when a client asks to open it."
+        case .remindersAutomation:
+            "Show a reminder in the Reminders app when a client asks to open it."
+        case .shortcutsAutomation:
+            "List your shortcuts and find the one a client asks to inspect or run."
+        case .fullDiskAccess:
+            "Read-only access to the local Messages and Mail databases for search and new-message events."
+        case .localNetwork:
+            "Serve clients and deliver webhooks on your private network when you configure it."
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .contacts: "person.crop.rectangle"
+        case .calendars: "calendar"
+        case .reminders: "checklist"
+        case .mailAutomation: "envelope"
+        case .notesAutomation: "note.text"
+        case .messagesAutomation: "message"
+        case .calendarAutomation: "calendar.badge.clock"
+        case .remindersAutomation: "checklist.checked"
+        case .shortcutsAutomation: "square.2.layers.3d"
+        case .fullDiskAccess: "externaldrive"
+        case .localNetwork: "network"
+        }
+    }
+
+    var automationBundleIdentifier: String? {
+        switch self {
+        case .mailAutomation: "com.apple.mail"
+        case .notesAutomation: "com.apple.Notes"
+        case .messagesAutomation: "com.apple.MobileSMS"
+        case .calendarAutomation: "com.apple.iCal"
+        case .remindersAutomation: "com.apple.reminders"
+        case .shortcutsAutomation: "com.apple.shortcuts.events"
+        default: nil
+        }
+    }
+
+    var settingsAnchor: String {
+        switch self {
+        case .contacts: "Privacy_Contacts"
+        case .calendars: "Privacy_Calendars"
+        case .reminders: "Privacy_Reminders"
+        case .mailAutomation, .notesAutomation, .messagesAutomation,
+             .calendarAutomation, .remindersAutomation, .shortcutsAutomation: "Privacy_Automation"
+        case .fullDiskAccess: "Privacy_AllFiles"
+        case .localNetwork: "Privacy_LocalNetwork"
+        }
+    }
+}
+
+enum PermissionStatus: Equatable {
+    case granted
+    case notRequested
+    case requesting
+    case denied
+    case restricted
+    case limited(String)
+    case notGrantedInSettings
+    case appNotRunning
+    case unavailable(String)
+
+    var label: String {
+        switch self {
+        case .granted: "Allowed"
+        case .notRequested: "Not requested"
+        case .requesting: "Waiting for your answer…"
+        case .denied: "Denied"
+        case .restricted: "Restricted by macOS"
+        case .limited(let detail): detail
+        case .notGrantedInSettings: "Not enabled"
+        case .appNotRunning: "Not checked"
+        case .unavailable(let detail): detail
+        }
+    }
+
+    var isGranted: Bool { self == .granted }
+}
+
+@MainActor
+final class PermissionCenter: ObservableObject {
+    @Published private(set) var statuses: [PermissionKind: PermissionStatus] = [:]
+
+    var onContactsChanged: (() -> Void)?
+
+    private let eventStore = EKEventStore()
+    private var localNetworkProbe: LocalNetworkProbe?
+    private var activationObserver: NSObjectProtocol?
+
+    init() {
+        refreshAll()
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshAll() }
+        }
+    }
+
+    func status(for kind: PermissionKind) -> PermissionStatus {
+        statuses[kind] ?? .notRequested
+    }
+
+    var grantedCount: Int {
+        PermissionKind.allCases.filter { status(for: $0).isGranted }.count
+    }
+
+    func refreshAll() {
+        for kind in PermissionKind.allCases where status(for: kind) != .requesting {
+            if kind == .localNetwork {
+                continue
+            }
+            if let bundleIdentifier = kind.automationBundleIdentifier {
+                refreshAutomation(kind, bundleIdentifier: bundleIdentifier)
+            } else {
+                statuses[kind] = Self.currentStatus(for: kind)
+            }
+        }
+        if statuses[.localNetwork] == nil {
+            statuses[.localNetwork] = .notRequested
+        }
+    }
+
+    func request(_ kind: PermissionKind) {
+        guard status(for: kind) != .requesting else { return }
+        switch kind {
+        case .contacts:
+            statuses[kind] = .requesting
+            CNContactStore().requestAccess(for: .contacts) { _, _ in
+                DispatchQueue.main.async { [weak self] in
+                    self?.statuses[kind] = Self.currentStatus(for: kind)
+                    self?.onContactsChanged?()
+                }
+            }
+        case .calendars, .reminders:
+            statuses[kind] = .requesting
+            let completion: @Sendable (Bool, (any Error)?) -> Void = { _, _ in
+                Task { @MainActor [weak self] in
+                    self?.statuses[kind] = Self.currentStatus(for: kind)
+                }
+            }
+            if kind == .calendars {
+                eventStore.requestFullAccessToEvents(completion: completion)
+            } else {
+                eventStore.requestFullAccessToReminders(completion: completion)
+            }
+        case .mailAutomation, .notesAutomation, .messagesAutomation,
+             .calendarAutomation, .remindersAutomation, .shortcutsAutomation:
+            guard let bundleIdentifier = kind.automationBundleIdentifier else { return }
+            statuses[kind] = .requesting
+            requestAutomation(kind, bundleIdentifier: bundleIdentifier)
+        case .fullDiskAccess:
+            statuses[kind] = Self.currentStatus(for: kind)
+            openSystemSettings(for: kind)
+        case .localNetwork:
+            statuses[kind] = .requesting
+            let probe = LocalNetworkProbe { [weak self] result in
+                DispatchQueue.main.async {
+                    self?.statuses[kind] = result
+                    self?.localNetworkProbe = nil
+                }
+            }
+            localNetworkProbe = probe
+            probe.start()
+        }
+    }
+
+    func canRequestInApp(_ kind: PermissionKind) -> Bool {
+        switch status(for: kind) {
+        case .notRequested, .appNotRunning:
+            kind != .fullDiskAccess
+        case .limited:
+            kind == .calendars || kind == .reminders
+        default:
+            false
+        }
+    }
+
+    func openSystemSettings(for kind: PermissionKind) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(kind.settingsAnchor)"),
+           NSWorkspace.shared.open(url) {
+            return
+        }
+        if let settings = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.systempreferences") {
+            NSWorkspace.shared.openApplication(at: settings, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    private func refreshAutomation(_ kind: PermissionKind, bundleIdentifier: String) {
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty else {
+            if statuses[kind] == nil || statuses[kind] == .requesting {
+                statuses[kind] = .appNotRunning
+            }
+            return
+        }
+        Task.detached(priority: .utility) {
+            let status = Self.automationStatus(bundleIdentifier: bundleIdentifier, askUserIfNeeded: false)
+            await MainActor.run { [weak self] in
+                guard self?.statuses[kind] != .requesting else { return }
+                self?.statuses[kind] = status
+            }
+        }
+    }
+
+    private func requestAutomation(_ kind: PermissionKind, bundleIdentifier: String) {
+        Task { @MainActor in
+            let launched = await Self.ensureRunning(bundleIdentifier: bundleIdentifier)
+            guard launched else {
+                statuses[kind] = .unavailable("Could not open the app")
+                return
+            }
+            let status = await Task.detached(priority: .userInitiated) {
+                Self.automationStatus(bundleIdentifier: bundleIdentifier, askUserIfNeeded: true)
+            }.value
+            statuses[kind] = status
+        }
+    }
+
+    private static func ensureRunning(bundleIdentifier: String) async -> Bool {
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty {
+            return true
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
+            return false
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.hides = true
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        } catch {
+            return false
+        }
+        for _ in 0..<40 {
+            if NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
+                .contains(where: { $0.isFinishedLaunching }) {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return false
+    }
+
+    nonisolated private static func automationStatus(
+        bundleIdentifier: String,
+        askUserIfNeeded: Bool
+    ) -> PermissionStatus {
+        let target = NSAppleEventDescriptor(bundleIdentifier: bundleIdentifier)
+        guard let descriptor = target.aeDesc else {
+            return .unavailable("Unavailable")
+        }
+        let result = AEDeterminePermissionToAutomateTarget(
+            descriptor,
+            fourCharacterCode("core"),
+            fourCharacterCode("getd"),
+            askUserIfNeeded
+        )
+        switch result {
+        case noErr:
+            return .granted
+        case OSStatus(errAEEventNotPermitted):
+            return .denied
+        case OSStatus(errAEEventWouldRequireUserConsent):
+            return .notRequested
+        case OSStatus(procNotFound):
+            return .appNotRunning
+        default:
+            return .unavailable("Check failed (\(result))")
+        }
+    }
+
+    nonisolated private static func fourCharacterCode(_ value: String) -> UInt32 {
+        value.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
+    }
+
+    private static func currentStatus(for kind: PermissionKind) -> PermissionStatus {
+        switch kind {
+        case .contacts:
+            switch CNContactStore.authorizationStatus(for: .contacts) {
+            case .authorized: return .granted
+            case .notDetermined: return .notRequested
+            case .denied: return .denied
+            case .restricted: return .restricted
+            @unknown default: return .limited("Limited access")
+            }
+        case .calendars, .reminders:
+            switch EKEventStore.authorizationStatus(for: kind == .calendars ? .event : .reminder) {
+            case .fullAccess: return .granted
+            case .writeOnly: return .limited("Add-only access")
+            case .notDetermined: return .notRequested
+            case .denied: return .denied
+            case .restricted: return .restricted
+            @unknown default: return .unavailable("Unknown state")
+            }
+        case .fullDiskAccess:
+            return fullDiskAccessStatus()
+        case .mailAutomation, .notesAutomation, .messagesAutomation,
+             .calendarAutomation, .remindersAutomation, .shortcutsAutomation, .localNetwork:
+            return .notRequested
+        }
+    }
+
+    /// Opens a protected database without reading it. EPERM means macOS withheld Full Disk Access.
+    private static func fullDiskAccessStatus() -> PermissionStatus {
+        let path = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Messages/chat.db").path
+        let descriptor = open(path, O_RDONLY)
+        if descriptor >= 0 {
+            close(descriptor)
+            return .granted
+        }
+        switch errno {
+        case EPERM, EACCES:
+            return .notGrantedInSettings
+        case ENOENT:
+            return .unavailable("Messages database not found")
+        default:
+            return .unavailable("Check failed")
+        }
+    }
+}
+
+/// Triggers the macOS Local Network prompt by advertising and browsing for this app's own Bonjour service.
+/// Discovering the service proves access; a policy-denied browser state proves denial.
+private final class LocalNetworkProbe: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "dev.footbridge.local-network-probe")
+    private let completion: (PermissionStatus) -> Void
+    private var listener: NWListener?
+    private var browser: NWBrowser?
+    private var finished = false
+    private let serviceName = "Footbridge-\(UUID().uuidString.prefix(8))"
+
+    init(completion: @escaping (PermissionStatus) -> Void) {
+        self.completion = completion
+    }
+
+    func start() {
+        queue.async { [self] in
+            do {
+                let parameters = NWParameters.tcp
+                parameters.includePeerToPeer = false
+                let listener = try NWListener(using: parameters)
+                listener.service = NWListener.Service(name: serviceName, type: "_footbridge._tcp")
+                listener.newConnectionHandler = { $0.cancel() }
+                listener.stateUpdateHandler = { [weak self] state in
+                    if case .failed = state { self?.finish(.unavailable("Probe failed")) }
+                }
+                self.listener = listener
+                listener.start(queue: queue)
+            } catch {
+                finish(.unavailable("Probe failed"))
+                return
+            }
+
+            let browser = NWBrowser(for: .bonjour(type: "_footbridge._tcp", domain: nil), using: .tcp)
+            browser.stateUpdateHandler = { [weak self] state in
+                if case .waiting(let error) = state, Self.isPolicyDenied(error) {
+                    self?.finish(.denied)
+                }
+            }
+            browser.browseResultsChangedHandler = { [weak self] results, _ in
+                guard let self else { return }
+                let found = results.contains { result in
+                    if case .service(let name, _, _, _) = result.endpoint {
+                        return name == self.serviceName
+                    }
+                    return false
+                }
+                if found { self.finish(.granted) }
+            }
+            self.browser = browser
+            browser.start(queue: queue)
+
+            queue.asyncAfter(deadline: .now() + 60) { [weak self] in
+                self?.finish(.limited("No answer yet; try again"))
+            }
+        }
+    }
+
+    private static func isPolicyDenied(_ error: NWError) -> Bool {
+        if case .dns(let code) = error {
+            return code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied)
+        }
+        return false
+    }
+
+    private func finish(_ status: PermissionStatus) {
+        guard !finished else { return }
+        finished = true
+        browser?.cancel()
+        listener?.cancel()
+        completion(status)
+    }
+}

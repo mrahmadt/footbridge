@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:footbridge:webhooks:event:v1",
+  "title": "Footbridge webhook event, schema version 1",
+  "description": "The JSON body of every Footbridge webhook request. Minor versions (1.x) only add optional fields; receivers must ignore fields they do not recognize.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_type",
+    "subscription_id",
+    "source",
+    "occurred_at",
+    "observed_at",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Payload schema version. Breaking changes increase the major number.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "event_id": {
+      "description": "Stable event identifier. Identical across retries and replays of the same event; use it to deduplicate.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "event_type": {
+      "type": "string",
+      "enum": ["mail.message.received", "messages.message.received", "webhook.test"]
+    },
+    "subscription_id": {
+      "description": "The subscription this request was sent for.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "source": {
+      "type": "object",
+      "required": ["integration", "instance_id", "account_id"],
+      "properties": {
+        "integration": { "type": "string", "enum": ["mail", "messages"] },
+        "instance_id": {
+          "description": "Random identifier of this Footbridge installation's webhook store. Changes only if that store is deleted.",
+          "type": "string",
+          "minLength": 1
+        },
+        "account_id": {
+          "description": "Mail account identifier, as returned by mail_list_accounts. Null for Messages and test events.",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "occurred_at": {
+      "description": "When the source app recorded the message (Mail: date received; Messages: message date), in UTC. Null when the source does not provide it.",
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "observed_at": {
+      "description": "When Footbridge first observed the event locally, in UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "event_type": { "const": "mail.message.received" } } },
+      "then": {
+        "properties": {
+          "source": { "properties": { "integration": { "const": "mail" } } },
+          "data": { "$ref": "#/$defs/mailData" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "messages.message.received" } } },
+      "then": {
+        "properties": {
+          "source": { "properties": { "integration": { "const": "messages" } } },
+          "data": { "$ref": "#/$defs/messagesData" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "webhook.test" } } },
+      "then": {
+        "properties": {
+          "occurred_at": { "type": "string" },
+          "data": { "$ref": "#/$defs/testData" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nullableTime": { "type": ["string", "null"], "format": "date-time" },
+    "person": {
+      "type": "object",
+      "required": ["address", "name"],
+      "properties": {
+        "address": { "type": "string" },
+        "name": { "type": ["string", "null"] }
+      }
+    },
+    "bodyState": {
+      "description": "not_requested: the subscription does not include bodies. available: body is present. pending: the source had not downloaded the body within the wait period. unavailable: the message was removed or could not be read. unsupported: the body format cannot be converted to text.",
+      "type": "string",
+      "enum": ["not_requested", "available", "pending", "unavailable", "unsupported"]
+    },
+    "body": {
+      "description": "Plain-text body, present only when the subscription opts in and body_state is available.",
+      "type": ["object", "null"],
+      "required": ["text", "truncated"],
+      "properties": {
+        "text": { "type": "string", "maxLength": 64000 },
+        "truncated": { "type": "boolean" }
+      }
+    },
+    "mailData": {
+      "type": "object",
+      "required": [
+        "message_id",
+        "internet_message_id",
+        "account_id",
+        "mailbox",
+        "conversation_id",
+        "from",
+        "to",
+        "cc",
+        "subject",
+        "date_sent",
+        "date_received",
+        "attachment_count",
+        "body_state",
+        "body"
+      ],
+      "properties": {
+        "message_id": {
+          "description": "Local Mail message identifier accepted by mail_get_messages, mail_get_thread and mail_get_attachment.",
+          "type": "integer"
+        },
+        "internet_message_id": { "type": ["string", "null"] },
+        "account_id": { "type": ["string", "null"] },
+        "mailbox": { "type": ["string", "null"] },
+        "conversation_id": { "type": ["integer", "null"] },
+        "from": { "oneOf": [{ "$ref": "#/$defs/person" }, { "type": "null" }] },
+        "to": { "type": "array", "items": { "$ref": "#/$defs/person" } },
+        "cc": { "type": "array", "items": { "$ref": "#/$defs/person" } },
+        "subject": { "type": "string" },
+        "date_sent": { "$ref": "#/$defs/nullableTime" },
+        "date_received": { "$ref": "#/$defs/nullableTime" },
+        "attachment_count": {
+          "description": "Number of attachments, or null when Mail has not indexed them yet.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "body_state": { "$ref": "#/$defs/bodyState" },
+        "body": { "$ref": "#/$defs/body" }
+      }
+    },
+    "messagesData": {
+      "type": "object",
+      "required": [
+        "message_id",
+        "chat_id",
+        "service",
+        "sender",
+        "reply_to_message_id",
+        "attachment_count",
+        "body_state",
+        "body"
+      ],
+      "properties": {
+        "message_id": { "description": "Messages GUID of the message.", "type": "string" },
+        "chat_id": { "description": "Chat identifier accepted by messages_get_chat.", "type": ["string", "null"] },
+        "service": { "type": ["string", "null"], "enum": ["imessage", "sms", "rcs", null] },
+        "sender": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["handle", "name"],
+              "properties": {
+                "handle": { "description": "Phone number or email address.", "type": "string" },
+                "name": { "description": "Contact name when available and the receiving client has Contacts access at delivery time; otherwise null.", "type": ["string", "null"] }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "reply_to_message_id": { "type": ["string", "null"] },
+        "attachment_count": { "type": ["integer", "null"], "minimum": 0 },
+        "body_state": { "$ref": "#/$defs/bodyState" },
+        "body": { "$ref": "#/$defs/body" }
+      }
+    },
+    "testData": {
+      "type": "object",
+      "required": ["message"],
+      "properties": { "message": { "type": "string" } }
+    }
+  }
+}

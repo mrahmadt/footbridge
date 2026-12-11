@@ -1,0 +1,33 @@
+Footbridge
+Copyright 2026 The Footbridge Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by third parties under their own
+licenses. THIRD_PARTY_LICENSES.md lists every third-party module linked into
+the shipped engine, and the application bundle includes the complete license
+texts at Contents/Resources/ThirdPartyNotices.txt.
+
+Notable components:
+
+- tailscale.com (BSD-3-Clause), Copyright (c) 2020 Tailscale Inc &
+  contributors, with its WireGuard implementation (MIT), used for optional
+  public remote access.
+- gVisor network stack (Apache-2.0).
+- Model Context Protocol Go SDK (Apache-2.0 and MIT), Copyright (c) 2024-2025
+  Model Context Protocol a Series of LF Projects, LLC.
+- zitadel/oidc (Apache-2.0), Copyright The zitadel/oidc Contributors.
+- go-jose (Apache-2.0).
+- OpenTelemetry Go API (Apache-2.0).
+- bbolt (MIT), Copyright (c) 2013 Ben Johnson.
+- fsnotify (BSD-3-Clause), Copyright (c) 2012 The Go Authors and
+  Copyright (c) fsnotify Authors.
+- goldmark (MIT), Copyright (c) 2019 Yusuke Inuzuka.
+- bluemonday (BSD-3-Clause), Copyright (c) 2014, David Kitchen.
+- Go standard library and golang.org/x modules (BSD-3-Clause),
+  Copyright The Go Authors.
+
+Apple, macOS, Mail, Messages, iMessage, Calendar, Reminders, Notes, Contacts,
+and Shortcuts are trademarks of Apple Inc. Tailscale is a trademark of
+Tailscale Inc. Footbridge is not affiliated with or endorsed by Apple Inc. or
+Tailscale Inc.

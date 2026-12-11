@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>FootbridgeApp</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>dev.footbridge.Footbridge</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Footbridge</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Footbridge uses the scripting interfaces of Mail, Notes, Messages, Calendar, Reminders, and Shortcuts only for MCP clients you grant those apps.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_footbridge._tcp</string>
+	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Footbridge reads and changes calendar events only for MCP clients you grant Calendar.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Footbridge reads and changes calendar events only for MCP clients you grant Calendar.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Footbridge lets clients you grant Contacts search, browse, create, and update contacts. It can also show contact names in Messages results for those clients.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Footbridge serves MCP clients and delivers webhooks on your private network only when you configure it.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Footbridge reads and changes reminders only for MCP clients you grant Reminders.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Footbridge reads and changes reminders only for MCP clients you grant Reminders.</string>
+</dict>
+</plist>

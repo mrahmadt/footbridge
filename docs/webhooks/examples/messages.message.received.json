@@ -1,0 +1,29 @@
+{
+  "data": {
+    "attachment_count": 0,
+    "body": {
+      "text": "Running ten minutes late, start without me.",
+      "truncated": false
+    },
+    "body_state": "available",
+    "chat_id": "iMessage;-;+15555550123",
+    "message_id": "5D1A7C3E-2B9F-4E61-A0C8-93F2B6D4E017",
+    "reply_to_message_id": null,
+    "sender": {
+      "handle": "+15555550123",
+      "name": "Jordan Lee"
+    },
+    "service": "imessage"
+  },
+  "event_id": "019cae0a-2e28-7f81-a9d2-6c3b5e1f8a07",
+  "event_type": "messages.message.received",
+  "observed_at": "2026-03-02T10:00:07Z",
+  "occurred_at": "2026-03-02T10:00:06Z",
+  "schema_version": "1.0",
+  "source": {
+    "account_id": null,
+    "instance_id": "4f0c2a9e-7d31-4b8e-a6f5-91c3e2d07b84",
+    "integration": "messages"
+  },
+  "subscription_id": "019cae0a-1f00-7b13-8d4f-2e6a9c1b7d58"
+}

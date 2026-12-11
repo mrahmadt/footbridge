@@ -1,0 +1,75 @@
+# Permissions and privacy
+
+Footbridge runs entirely on your Mac, in your user account. It has no Footbridge account, server, analytics, crash reporting, or telemetry. Data leaves the Mac only in the ways listed under [Where data goes](#where-data-goes).
+
+## macOS permissions
+
+Request permissions in **Settings › Permissions**. Each permission only lets Footbridge reach that data. A client still needs the integration switched on globally and granted to that client. Request only the permissions for integrations you use; the others stay off.
+
+| Permission | Needed by | Why |
+|---|---|---|
+| Contacts | Contacts; contact names in Messages results | Search, browse, create, and update contacts; no deletion tool |
+| Calendars (full access) | Calendar | Read and change events through EventKit |
+| Reminders (full access) | Reminders | Read and change reminders through EventKit |
+| Automation: Mail | Mail | Compose drafts, send, reply, forward, move, mark, trash, and open messages through Mail's scripting interface |
+| Automation: Notes | Notes | Read, create, update, delete, restore, and open notes through Notes' scripting interface |
+| Automation: Messages | Messages | Send messages through Messages' scripting interface |
+| Automation: Calendar | Calendar | Show an event in Calendar when a client asks to open it |
+| Automation: Reminders | Reminders | Show a reminder in Reminders when a client asks to open it |
+| Automation: Shortcuts Events | Shortcuts | List shortcuts and find the one a client asks to inspect or run |
+| Full Disk Access | Messages, Mail, and their webhooks | Read-only access to the local Messages database (`~/Library/Messages/chat.db`) and Mail's index and messages (`~/Library/Mail`) |
+| Folder selection | iCloud Drive | The system folder picker lets you explicitly approve iCloud-managed folders; no broad file-system permission is requested |
+| Local Network | Private-network access and private webhook receivers | Serve clients and deliver webhooks on your local network |
+
+Footbridge does not request Accessibility, Screen Recording, Input Monitoring, Camera, Microphone, or Location. It never controls the mouse or keyboard or reads the screen.
+
+**Automation status shows "Not checked"** when the target app isn't running, because macOS can only report Automation access for a running app. Open the app and check again, or request access, which opens the app.
+
+**Full Disk Access** can't be requested by an app. Choose **Open System Settings**, then switch Footbridge on under **Privacy & Security › Full Disk Access**. Footbridge uses it only to read the Messages and Mail data listed above. It opens those databases read-only and never writes to any Apple app's database.
+
+Mail and Messages webhooks also monitor local database-directory change notifications, including SQLite write-ahead logs, while there is an enabled, authorized subscription and the encryption key is unlocked. Notifications only prompt a read-only check; they do not contain message payloads or leave the Mac. This adds no macOS permission category. Periodic checks continue if monitoring is unavailable.
+
+**Revoking a permission** in System Settings takes effect immediately. Tools that need it return a permission error rather than an empty result, and the Permissions page shows the new status.
+
+## Clients and grants
+
+- Each client has its own key or OAuth sign-in and starts with no integrations.
+- **Settings › Integrations** turns an integration off for every client, whatever their grants.
+- Grants are checked on every request, for tool lists and calls, low-context discovery and dispatch, interactive-card actions, attachments, and webhook subscriptions and deliveries. A client can't reach a disabled integration by calling a tool name it already knows.
+- **Shortcuts is a broad trust grant.** A shortcut can reach other apps, files, and network services on its own. Turning Mail off doesn't stop a shortcut from using Mail.
+
+## Where data goes
+
+| Path | What leaves the Mac | Who controls it |
+|---|---|---|
+| MCP clients | Tool results: the Apple-app content the client requested, within its grants | You choose the clients. AI assistants usually send tool results to their own cloud models; read your client's privacy policy. |
+| iCloud Drive | Files or metadata from folders you explicitly approve, only when an authorized client requests them | The owner selects/removes folders in Settings; the iCloud Drive integration is read-only |
+| Webhooks | New-message events: metadata by default, and message text if you opt in per subscription | You add each destination and approve private-network ones. See [Webhooks](webhooks/README.md#what-a-payload-contains). |
+| Public remote access | Encrypted MCP traffic relayed through Tailscale; Tailscale sees the device name, client IP addresses, and traffic timing and volume | Off by default. See [Public remote access](remote-access.md#what-tailscale-can-see). |
+| Tailscale coordination | When remote access is on: this Mac's Tailscale identity, keys, and network metadata | Tailscale. See its privacy policy. |
+
+Nothing else is sent. Footbridge doesn't check for updates automatically or contact any other service.
+
+Content returned to clients is treated as data. Text from messages, mail, notes, and events is never executed, and interactive cards display it sanitized, without loading remote images or scripts.
+
+## What Footbridge stores
+
+Everything is in `~/Library/Application Support/Footbridge/`, readable only by your user account, plus one Keychain item.
+
+| Item | Contents | Retention |
+|---|---|---|
+| `clients.json` | Client names, integration grants, preferences, and SHA-256 hashes of keys; never the keys themselves | Until you delete the client |
+| `config.json` | Server, network, remote access, Mail attachment-folder, and iCloud Drive approved-folder settings | Until you change them |
+| `oauth.db` | OAuth client registrations and SHA-256 digests of tokens | Tokens expire as described in [OAuth](oauth.md#tokens-and-limits) |
+| `webhooks/webhooks.db` | Subscriptions, encrypted signing secrets, event metadata, and delivery attempts; message text is read from the source at delivery time and isn't stored | 14 days; events still pending delivery are kept until they finish |
+| `logs/audit-*.jsonl` | One line per tool call: time, client ID, tool, integration, outcome, and connection type. Never arguments, results, or content | 30 days |
+| `engine.log` | Operational messages and errors, without message content, keys, or tokens | Rotated at 5 MB; one previous file is kept |
+| `remote/` | Tailscale device identity and certificates, encrypted | Until you choose **Forget This Mac…** |
+| `runtime.json`, `engine.lock` | The running engine's local address and process lock | Replaced on each launch |
+| Keychain item `Footbridge` / `engine-seal-key` | The key that encrypts webhook secrets and remote-access state | Until you delete it |
+
+Recent activity appears in **Settings › Activity**. To delete everything, follow [Uninstall](install.md#uninstall).
+
+## Limits
+
+Footbridge has no usage quotas. To protect your Mac, it limits request size, concurrent requests, result size, failed sign-in attempts, and webhook queue size. See [Connecting clients](clients.md#limits) and [Webhooks](webhooks/README.md).

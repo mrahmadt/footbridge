@@ -1,0 +1,267 @@
+// Package tools defines Footbridge's integration tool registry, input
+// validation, structured errors, and authorization-checked execution.
+package tools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/mrahmadt/footbridge/engine/internal/identity"
+)
+
+// MaxResultBytes bounds the serialized size of any tool result.
+const MaxResultBytes = 2 << 20
+
+// Spec describes a tool independent of its input type.
+type Spec struct {
+	Name        string
+	Integration identity.Integration
+	Title       string
+	Description string
+	ReadOnly    bool
+	Destructive bool
+	Idempotent  bool
+	OpenWorld   bool
+	// UIResource is the MCP Apps resource URI rendered for this tool's result.
+	UIResource string
+	// Enums constrains top-level string (or string-array) properties.
+	Enums map[string][]string
+}
+
+// Tool is a registered, executable tool.
+type Tool struct {
+	Spec
+	InputSchema *jsonschema.Schema
+	resolved    *jsonschema.Resolved
+	invoke      func(context.Context, Call, json.RawMessage) (any, error)
+}
+
+// Call carries per-invocation identity.
+type Call struct {
+	Principal identity.Principal
+	Client    identity.Client
+	allows    func(identity.Integration) bool
+}
+
+// Allows reports whether the caller may also use another integration, for
+// example to enrich Messages results with Contacts names.
+func (c Call) Allows(integration identity.Integration) bool {
+	return c.allows != nil && c.allows(integration)
+}
+
+// New builds a tool whose arguments are validated against the schema inferred
+// from In and then decoded strictly.
+func New[In any](spec Spec, handler func(context.Context, Call, In) (any, error)) *Tool {
+	schema, err := jsonschema.For[In](nil)
+	if err != nil {
+		panic(fmt.Sprintf("tool %s: infer schema: %v", spec.Name, err))
+	}
+	for property, values := range spec.Enums {
+		prop := schema.Properties[property]
+		if prop == nil {
+			panic(fmt.Sprintf("tool %s: enum for unknown property %s", spec.Name, property))
+		}
+		target := prop
+		if (prop.Type == "array" || slices.Contains(prop.Types, "array")) && prop.Items != nil {
+			target = prop.Items
+		}
+		target.Enum = make([]any, len(values))
+		for i, value := range values {
+			target.Enum[i] = value
+		}
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		panic(fmt.Sprintf("tool %s: resolve schema: %v", spec.Name, err))
+	}
+	return &Tool{
+		Spec:        spec,
+		InputSchema: schema,
+		resolved:    resolved,
+		invoke: func(ctx context.Context, call Call, raw json.RawMessage) (any, error) {
+			var input In
+			if err := decodeStrict(raw, &input); err != nil {
+				return nil, Invalid("arguments could not be decoded: %v", err)
+			}
+			return handler(ctx, call, input)
+		},
+	}
+}
+
+func decodeStrict(raw json.RawMessage, target any) error {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		raw = json.RawMessage("{}")
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return errors.New("trailing data")
+	}
+	return nil
+}
+
+// Registry holds all tools.
+type Registry struct {
+	mu    sync.RWMutex
+	tools map[string]*Tool
+}
+
+func NewRegistry() *Registry {
+	return &Registry{tools: map[string]*Tool{}}
+}
+
+func (r *Registry) Register(tools ...*Tool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, tool := range tools {
+		if _, exists := r.tools[tool.Name]; exists {
+			panic("duplicate tool " + tool.Name)
+		}
+		r.tools[tool.Name] = tool
+	}
+}
+
+func (r *Registry) Lookup(name string) (*Tool, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	tool, ok := r.tools[name]
+	return tool, ok
+}
+
+// All returns every tool sorted by name.
+func (r *Registry) All() []*Tool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	tools := make([]*Tool, 0, len(r.tools))
+	for _, tool := range r.tools {
+		tools = append(tools, tool)
+	}
+	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
+	return tools
+}
+
+// Visible returns tools whose integration is in allowed.
+func (r *Registry) Visible(allowed map[identity.Integration]bool) []*Tool {
+	var visible []*Tool
+	for _, tool := range r.All() {
+		if allowed[tool.Integration] {
+			visible = append(visible, tool)
+		}
+	}
+	return visible
+}
+
+// Authorizer is the subset of the identity store used at execution time.
+type Authorizer interface {
+	AuthorizePrincipal(identity.Principal, identity.Integration) (identity.Client, error)
+}
+
+// Executor runs tools after fresh authorization.
+type Executor struct {
+	Registry *Registry
+	Store    Authorizer
+	// Observe, when set, receives an audit record for each execution.
+	Observe func(AuditRecord)
+}
+
+// AuditRecord is operational metadata only: it never includes arguments or results.
+type AuditRecord struct {
+	ClientID    string               `json:"client_id"`
+	Tool        string               `json:"tool"`
+	Integration identity.Integration `json:"integration,omitempty"`
+	Outcome     string               `json:"outcome"`
+	Via         string               `json:"via"`
+}
+
+// Execute authorizes, validates, and runs a tool by name.
+func (e *Executor) Execute(ctx context.Context, principal identity.Principal, name string, raw json.RawMessage, via string) (json.RawMessage, error) {
+	tool, ok := e.Registry.Lookup(name)
+	if !ok {
+		e.audit(principal, name, "", string(CodeUnknownTool), via)
+		return nil, &Error{Code: CodeUnknownTool, Message: "unknown tool"}
+	}
+	client, err := e.Store.AuthorizePrincipal(principal, tool.Integration)
+	if err != nil {
+		if errors.Is(err, identity.ErrInvalidCredential) {
+			e.audit(principal, name, tool.Integration, string(CodeUnauthorized), via)
+			return nil, &Error{Code: CodeUnauthorized, Message: "client credential is no longer valid"}
+		}
+		e.audit(principal, name, tool.Integration, string(CodeIntegrationDenied), via)
+		return nil, &Error{Code: CodeIntegrationDenied, Message: "this client is not allowed to use the " + string(tool.Integration) + " integration"}
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		raw = json.RawMessage("{}")
+	}
+	var instance any
+	if err := json.Unmarshal(raw, &instance); err != nil {
+		e.audit(principal, name, tool.Integration, string(CodeInvalidInput), via)
+		return nil, Invalid("arguments must be a JSON object")
+	}
+	if _, isObject := instance.(map[string]any); !isObject {
+		e.audit(principal, name, tool.Integration, string(CodeInvalidInput), via)
+		return nil, Invalid("arguments must be a JSON object")
+	}
+	if err := tool.resolved.Validate(instance); err != nil {
+		e.audit(principal, name, tool.Integration, string(CodeInvalidInput), via)
+		return nil, Invalid("%s", cleanValidation(err))
+	}
+	allows := func(other identity.Integration) bool {
+		_, err := e.Store.AuthorizePrincipal(principal, other)
+		return err == nil
+	}
+	result, err := tool.invoke(ctx, Call{Principal: principal, Client: client, allows: allows}, raw)
+	if err != nil {
+		structured := AsError(err)
+		e.audit(principal, name, tool.Integration, string(structured.Code), via)
+		return nil, structured
+	}
+	if _, err := e.Store.AuthorizePrincipal(principal, tool.Integration); err != nil {
+		// Access changed while the tool ran. Withhold the result; a write may already be committed.
+		e.audit(principal, name, tool.Integration, string(CodeIntegrationDenied), via)
+		message := "access to the " + string(tool.Integration) + " integration was removed while this request ran; no result is returned"
+		if !tool.ReadOnly {
+			message += ", but the change may already have been made in the app"
+		}
+		return nil, &Error{Code: CodeIntegrationDenied, Message: message}
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		e.audit(principal, name, tool.Integration, string(CodeInternal), via)
+		return nil, &Error{Code: CodeInternal, Message: "result could not be encoded"}
+	}
+	if len(encoded) > MaxResultBytes {
+		e.audit(principal, name, tool.Integration, string(CodeResultTooLarge), via)
+		return nil, &Error{Code: CodeResultTooLarge, Message: "result exceeds the response size limit; request fewer items or a smaller body"}
+	}
+	e.audit(principal, name, tool.Integration, "ok", via)
+	return encoded, nil
+}
+
+func (e *Executor) audit(principal identity.Principal, name string, integration identity.Integration, outcome, via string) {
+	if e.Observe != nil {
+		e.Observe(AuditRecord{ClientID: principal.ClientID, Tool: name, Integration: integration, Outcome: outcome, Via: via})
+	}
+}
+
+func cleanValidation(err error) string {
+	message := err.Error()
+	message = strings.TrimPrefix(message, "validating root: ")
+	if len(message) > 300 {
+		message = message[:300]
+	}
+	return "invalid arguments: " + message
+}

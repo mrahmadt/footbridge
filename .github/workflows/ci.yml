@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ENGINE_TAGS: ts_omit_logtail,ts_omit_netlog
+
+jobs:
+  engine:
+    name: Engine (Go)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l engine/)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"; echo "$unformatted"; exit 1
+          fi
+      - name: Vet
+        run: go vet -tags "$ENGINE_TAGS" ./engine/...
+      - name: Test
+        run: go test -race -count=1 -timeout 600s -tags "$ENGINE_TAGS" ./engine/...
+      - name: Check the third-party license inventory is current
+        run: |
+          python3 Scripts/license-inventory.py --markdown "$RUNNER_TEMP/licenses.md"
+          diff -u THIRD_PARTY_LICENSES.md "$RUNNER_TEMP/licenses.md"
+
+  native:
+    name: Native (Swift)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: swift build --package-path Native
+      - name: Test
+        run: swift test --package-path Native
+
+  package:
+    name: Unsigned package smoke test
+    runs-on: macos-26
+    timeout-minutes: 45
+    needs: [engine, native]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build ad-hoc signed disk image
+        run: Scripts/build-release.sh --unsigned
+      - name: Inspect disk image contents
+        run: |
+          dmg=$(ls dist/*.dmg)
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg"
+          app="$mnt/Footbridge.app"
+          for f in Contents/MacOS/FootbridgeApp Contents/Helpers/footbridge-engine Contents/Helpers/footbridge-native-bridge \
+                   Contents/Resources/LICENSE Contents/Resources/NOTICE Contents/Resources/ThirdPartyNotices.txt \
+                   Contents/Resources/AppIcon.icns; do
+            test -e "$app/$f" || { echo "missing $f"; exit 1; }
+          done
+          "$app/Contents/Helpers/footbridge-engine" version
+          hdiutil detach "$mnt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-dmg-not-for-release
+          path: dist/
+          retention-days: 7

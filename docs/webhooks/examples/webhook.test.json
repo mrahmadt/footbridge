@@ -1,0 +1,16 @@
+{
+  "data": {
+    "message": "Test delivery from Footbridge."
+  },
+  "event_id": "019cae0b-0ce0-7e46-8b5a-1d9f3c7e2b60",
+  "event_type": "webhook.test",
+  "observed_at": "2026-03-02T10:01:07Z",
+  "occurred_at": "2026-03-02T10:01:07Z",
+  "schema_version": "1.0",
+  "source": {
+    "account_id": null,
+    "instance_id": "4f0c2a9e-7d31-4b8e-a6f5-91c3e2d07b84",
+    "integration": "mail"
+  },
+  "subscription_id": "019cae0a-1f00-7a52-9c1e-5b0d2f7c3a41"
+}
