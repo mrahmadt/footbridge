@@ -1,6 +1,6 @@
 # Integrations and tools
 
-Footbridge provides 75 tools across eleven integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client. The sixteen iCloud Drive tools are new. Against a live iCloud Drive, the read tools (listing, name search, text and PDF reads, a download link) and the change tools (create, upload, upload link, rename, move, copy, move to Trash) have each been checked once on one Mac. The two sharing tools haven't been tried through a live remote connection. The six Maps and Location tools are newer still; each was checked once on one Mac (macOS 26.5.2) through the installed app. The two Weather tools were checked the same way, through the native bridge and the engine's tool executor; no MCP client has called them yet.
+Footbridge provides 75 tools across eleven integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client.
 
 Each tool's full input schema, including every parameter's description and limits, is published through MCP `tools/list` (or `footbridge_discover` in low-context mode). This page describes behavior; the schemas are the reference for parameters.
 
@@ -199,7 +199,7 @@ Changes follow these rules:
 
 - **Name conflicts.** If the name is taken, the change fails with `conflict`, or with `on_conflict: "keep_both"` the new item is numbered like Finder (`report 2.pdf`). Copying defaults to `keep_both`. A case-only rename is allowed.
 - **Replacing a file.** `icloud_drive_create_file`, `icloud_drive_upload_file`, and `icloud_drive_get_upload_link` also accept `on_conflict: "replace"`. The existing file with that name is moved to the Trash and the new file takes its place; the result includes `"replaced": true`. If the new file can't be put in place, the old one is moved back. Folders and packages are never replaced (`conflict`), and renaming, moving, copying, and creating folders refuse `replace`. Because they can now move a file to the Trash, these three tools are marked destructive. Files are never edited in place.
-- **Delete means Trash.** `icloud_drive_trash_item` moves the item to the Trash, where you can recover it. There is no permanent delete and no way to empty the Trash. Whether Finder offers Put Back for an item moved this way has not been verified.
+- **Delete means Trash.** `icloud_drive_trash_item` moves the item to the Trash, where you can recover it. There is no permanent delete and no way to empty the Trash.
 - **Protected items.** A folder you selected for the client, and an app folder such as Pages inside a whole-drive selection, cannot be renamed, moved, copied, or trashed. A package (a `.pages` or `.app` bundle, for example) can be changed as one item but not opened up. A folder can't be moved or copied into itself.
 - **Names.** Names must be 1 to 255 bytes, with no `/` or `:`, no control characters, no leading or trailing space, and no leading `.`.
 - **Copies** are limited to 2 GB and 5,000 items, and a copy of a file that isn't downloaded yet starts the download and returns `content_unavailable`.
