@@ -44,6 +44,16 @@
 	<string>Footbridge shares this Mac's current location only with MCP clients you grant Location.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<integer>0</integer>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Footbridge reads and changes reminders only for MCP clients you grant Reminders.</string>
 	<key>NSRemindersUsageDescription</key>

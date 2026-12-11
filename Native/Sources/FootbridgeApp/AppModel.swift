@@ -20,6 +20,7 @@ final class AppModel: ObservableObject {
     static let keepAwakeKey = "power.keepAwake"
 
     let permissions = PermissionCenter()
+    let updates = ReleaseUpdates()
     private let keepAwake = KeepAwake()
 
     @Published private(set) var engineState: EngineState = .stopped
@@ -71,6 +72,7 @@ final class AppModel: ObservableObject {
             engineState = .failed(error.localizedDescription)
         }
         Self.current = self
+        updates.start()
         refreshLoginItem()
         isOnAdapterPower = keepAwake.isOnAdapterPower
         keepAwake.onPowerSourceChange = { [weak self] onAdapter in

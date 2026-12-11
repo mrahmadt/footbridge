@@ -39,6 +39,7 @@ cp "$NATIVE/.build/debug/footbridge-native-bridge" "$APP/Contents/Helpers/footbr
     -o "$APP/Contents/Helpers/footbridge-engine" ./engine/cmd/footbridge-engine)
 cp "$NATIVE/AppInfo.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$NATIVE/Resources/AppIcon.icns" "$APP/Contents/Resources/"
+sh "$ROOT/Scripts/embed-sparkle.sh" "$NATIVE/.build/debug" "$APP" "$IDENTITY" --timestamp=none
 
 # The native bridge is the only process that reads Apple-app data, so it alone carries the
 # privacy entitlements. The engine handles networking and authorization and needs none.

@@ -10,6 +10,8 @@ texts at Contents/Resources/ThirdPartyNotices.txt.
 
 Notable components:
 
+- Sparkle (MIT) for macOS software updates. Its full license and bundled
+  notices ship in Contents/Resources/Sparkle-LICENSE.txt.
 - tailscale.com (BSD-3-Clause), Copyright (c) 2020 Tailscale Inc &
   contributors, with its WireGuard implementation (MIT), used for optional
   public remote access.

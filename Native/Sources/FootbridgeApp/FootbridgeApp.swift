@@ -32,23 +32,37 @@ struct FootbridgeApp: App {
         MenuBarExtra {
             MenuPopover(model: model)
         } label: {
+            MenuBarLabel(updates: model.updates)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+private struct MenuBarLabel: View {
+    @ObservedObject var updates: ReleaseUpdates
+
+    var body: some View {
+        if let tag = updates.availableTag {
+            Label("Footbridge update available: \(tag)", systemImage: "arrow.down.circle.fill")
+        } else {
             Label {
                 Text("Footbridge")
             } icon: {
                 Image(nsImage: MenuBarIcon.image)
             }
         }
-        .menuBarExtraStyle(.window)
     }
 }
 
 private struct MenuPopover: View {
     @ObservedObject var model: AppModel
     @ObservedObject var permissions: PermissionCenter
+    @ObservedObject var updates: ReleaseUpdates
 
     init(model: AppModel) {
         self.model = model
         self.permissions = model.permissions
+        self.updates = model.updates
     }
 
     var body: some View {
@@ -167,6 +181,12 @@ private struct MenuPopover: View {
                 value: "\(permissions.grantedCount) of \(PermissionKind.allCases.count) allowed"
             ) {
                 SettingsWindowController.shared.show(model: model, section: .permissions)
+            }
+            PopoverLink(
+                title: "About Footbridge",
+                value: updates.availableTag.map { "Update: \($0)" } ?? updates.version ?? "Version unavailable"
+            ) {
+                SettingsWindowController.shared.show(model: model, section: .about)
             }
 
             Divider()

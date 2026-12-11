@@ -8,6 +8,7 @@
 #   FOOTBRIDGE_NOTARY_PROFILE    a notarytool keychain profile, created once with
 #                                `xcrun notarytool store-credentials <profile>`; the script never
 #                                reads or prints the stored credentials
+#   Sparkle signing key          create once with generate_keys --account dev.footbridge.Footbridge
 # With both, the app and the DMG are notarized and stapled, and the DMG has the release name.
 #
 # --notarize-app-with-xcode notarizes and staples the app through the Apple account signed in
@@ -99,6 +100,15 @@ echo "==> Assembling bundle"
 cp "$BIN/FootbridgeApp" "$APP/Contents/MacOS/FootbridgeApp"
 cp "$BIN/footbridge-native-bridge" "$APP/Contents/Helpers/footbridge-native-bridge"
 cp "$NATIVE/AppInfo.plist" "$APP/Contents/Info.plist"
+SPARKLE_TOOLS="$NATIVE/.build/artifacts/native/Sparkle/bin"
+RELEASES="https://github.com/mrahmadt/footbridge/releases"
+if [ "$DMG_NOTARY" = 1 ]; then
+    PUBLIC_KEY=$("$SPARKLE_TOOLS/generate_keys" --account "$BUNDLE_ID" -p) \
+        || fail "create the Footbridge Sparkle signing key before packaging a public release (see CONTRIBUTING.md)"
+    [ -n "$PUBLIC_KEY" ] || fail "could not read the public update signing key"
+    plutil -insert SUPublicEDKey -string "$PUBLIC_KEY" "$APP/Contents/Info.plist"
+    plutil -insert SUFeedURL -string "$RELEASES/latest/download/appcast.xml" "$APP/Contents/Info.plist"
+fi
 cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$NATIVE/Resources/AppIcon.icns" "$APP/Contents/Resources/"
 python3 "$ROOT/Scripts/license-inventory.py" \
     --markdown "$WORK/THIRD_PARTY_LICENSES.md" \
@@ -109,6 +119,9 @@ for exe in "$APP/Contents/MacOS/FootbridgeApp" "$APP/Contents/Helpers/footbridge
 done
 
 echo "==> Signing (identity: $IDENTITY)"
+TIMESTAMP=--timestamp
+[ "$UNSIGNED" = 0 ] || TIMESTAMP=--timestamp=none
+sh "$ROOT/Scripts/embed-sparkle.sh" "$BIN" "$APP" "$IDENTITY" "$TIMESTAMP"
 if [ "$UNSIGNED" = 1 ]; then
     codesign --force --sign - "$APP/Contents/Helpers/footbridge-native-bridge"
     codesign --force --sign - "$APP/Contents/Helpers/footbridge-engine"
@@ -241,6 +254,13 @@ if [ "$DMG_NOTARY" = 1 ]; then
     xcrun stapler staple "$DIST/$DMG_NAME"
     xcrun stapler validate "$DIST/$DMG_NAME"
     spctl --assess --type open --context context:primary-signature --verbose=2 "$DIST/$DMG_NAME"
+    # Sign the final stapled bytes. Keep older and testing DMGs out of this feed.
+    mkdir "$WORK/feed"
+    cp "$DIST/$DMG_NAME" "$WORK/feed/"
+    "$SPARKLE_TOOLS/generate_appcast" --account "$BUNDLE_ID" --maximum-deltas 0 \
+        --download-url-prefix "$RELEASES/download/v$VERSION/" "$WORK/feed"
+    "$SPARKLE_TOOLS/sign_update" --account "$BUNDLE_ID" --verify "$WORK/feed/appcast.xml"
+    cp "$WORK/feed/appcast.xml" "$DIST/appcast.xml"
 fi
 
 cp "$WORK/THIRD_PARTY_LICENSES.md" "$DIST/THIRD_PARTY_LICENSES-$VERSION.md"

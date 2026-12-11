@@ -53,8 +53,9 @@ Mail and Messages webhooks also monitor local database-directory change notifica
 | Webhooks | New-message events: metadata by default, and message text if you opt in per subscription | You add each destination and approve private-network ones. See [Webhooks](webhooks/README.md#what-a-payload-contains). |
 | Public remote access | Encrypted MCP traffic relayed through Tailscale; Tailscale sees the device name, client IP addresses, and traffic timing and volume | Off by default. See [Public remote access](remote-access.md#what-tailscale-can-see). |
 | Tailscale coordination | When remote access is on: this Mac's Tailscale identity, keys, and network metadata | Tailscale. See its privacy policy. |
+| Software updates | Release builds request a signed update feed and, if enabled, the update itself from GitHub Releases and its asset hosts. Testing builds check `api.github.com` for the latest public release. GitHub receives the IP address and HTTP metadata such as the updater's user agent, not client keys or Apple-app content. System profiling is off. | Daily checks and automatic installation for release builds are on by default. Control both in **Settings › About**. |
 
-Nothing else is sent. Footbridge doesn't check for updates automatically or contact any other service. The Location tool doesn't send your position anywhere except the client that asked; Core Location may use Apple's location service to work out where the Mac is, as it does for any app with Location Services.
+The Location tool doesn't send your position anywhere except the client that asked; Core Location may use Apple's location service to work out where the Mac is, as it does for any app with Location Services.
 
 Content returned to clients is treated as data. Text from messages, mail, notes, and events is never executed, and interactive cards display it sanitized, without loading remote images or scripts.
 

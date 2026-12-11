@@ -37,6 +37,12 @@ The engine listens only on `127.0.0.1:39281` until you turn on private-network o
 
 ## Update
 
+Open **About Footbridge** from the menu bar (or **Settings › About**) to see the installed version and build or choose **Check Now**. Release builds check the project's [GitHub Releases](https://github.com/mrahmadt/footbridge/releases) daily and download signed updates automatically, even when the MCP service is stopped. A menu-bar arrow indicates an available update. Once it's ready, quitting Footbridge installs it; the new version runs the next time you open it. To install and relaunch sooner, choose **Check Now** and follow the updater. If macOS requires permission to replace the app, the updater asks.
+
+In About, turn off **Download and install updates automatically** to review updates first, or turn off **Automatically check for updates** to check only on demand. Checks don't use a GitHub account. Development builds and test disk images can notify you of a new version, but cannot install it automatically.
+
+To update manually, including the first time you switch from a testing build to a release build:
+
 1. Select the Footbridge menu-bar icon and choose **Quit**.
 2. Install the new version the same way, replacing the app in Applications.
 3. Open it.

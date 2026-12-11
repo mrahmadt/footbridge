@@ -53,6 +53,14 @@ This builds an ad-hoc signed disk image in `dist/` for testing. Its name ends in
 
 The application icon is drawn by `Scripts/make-app-icon.swift`. After changing the drawing, run `swift Scripts/make-app-icon.swift` and commit the regenerated `Native/Resources/AppIcon.icns`. The menu-bar glyph in `Native/Sources/FootbridgeApp/MenuBarIcon.swift` draws the same bridge and keystone shapes; update it when the mark changes.
 
+### Publishing updates
+
+1. Once on the release Mac, run `swift build --package-path Native` and `Native/.build/artifacts/native/Sparkle/bin/generate_keys --account dev.footbridge.Footbridge`. Keep the private Ed25519 key in Keychain and back it up securely. Do not commit it. The release builder reads the public key for the app; the Sparkle tools use the private key for signing.
+2. Set `CFBundleShortVersionString` (`X.Y.Z`) and **increase `CFBundleVersion`** in `Native/AppInfo.plist`. About displays both; Sparkle compares build numbers. Run the signed, notarized release build. Only that build embeds the feed URL and public key before signing, and generates `dist/appcast.xml` against the final stapled DMG.
+3. Attach `appcast.xml`, `Footbridge-X.Y.Z-arm64.dmg`, and its checksum to **the same draft GitHub Release** with tag `vX.Y.Z`. Publish as **Latest** only once all assets are attached. The app requests `https://github.com/mrahmadt/footbridge/releases/latest/download/appcast.xml`; the signed feed points to the immutable tag's DMG. Both must be publicly readable without credentials. Never edit the generated XML or replace the DMG after signing.
+
+Ad-hoc, development, and non-notarized disk images are notice-only. They never generate a publishable update feed. To exercise installation locally without a production key or changing an installed Footbridge, run `swift build --package-path Native` followed by `python3 Scripts/tests/signed-update.py`.
+
 ## Dependencies
 
 All dependencies must have licenses compatible with Apache-2.0. After adding, removing, or updating a Go module, regenerate the inventory and commit it:

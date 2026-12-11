@@ -8,6 +8,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case server
     case webhooks
     case activity
+    case about
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .server: "Server"
         case .webhooks: "Webhooks"
         case .activity: "Activity"
+        case .about: "About"
         }
     }
 
@@ -30,10 +32,11 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .server: "network"
         case .webhooks: "paperplane"
         case .activity: "list.bullet.rectangle"
+        case .about: "info.circle"
         }
     }
 
-    var needsService: Bool { self != .permissions }
+    var needsService: Bool { self != .permissions && self != .about }
 }
 
 struct SettingsView: View {
@@ -102,6 +105,8 @@ struct SettingsView: View {
                 WebhooksSettings(model: model, permissions: permissions)
             case .activity:
                 ActivitySettings(model: model)
+            case .about:
+                AboutSettings(updates: model.updates)
             }
         }
     }

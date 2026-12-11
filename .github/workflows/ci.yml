@@ -50,6 +50,8 @@ jobs:
         run: swift build --package-path Native
       - name: Test
         run: swift test --package-path Native
+      - name: Exercise signed updates with a disposable app
+        run: python3 Scripts/tests/signed-update.py
 
   package:
     name: Unsigned package smoke test
@@ -71,10 +73,15 @@ jobs:
           app="$mnt/Footbridge.app"
           for f in Contents/MacOS/FootbridgeApp Contents/Helpers/footbridge-engine Contents/Helpers/footbridge-native-bridge \
                    Contents/Resources/LICENSE Contents/Resources/NOTICE Contents/Resources/ThirdPartyNotices.txt \
-                   Contents/Resources/AppIcon.icns; do
+                   Contents/Resources/AppIcon.icns Contents/Frameworks/Sparkle.framework/Sparkle \
+                   Contents/Resources/Sparkle-LICENSE.txt; do
             test -e "$app/$f" || { echo "missing $f"; exit 1; }
           done
           "$app/Contents/Helpers/footbridge-engine" version
+          codesign --verify --strict --deep "$app"
+          if plutil -extract SUFeedURL raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+            echo "Test bundles must not enable update installation"; exit 1
+          fi
           hdiutil detach "$mnt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
