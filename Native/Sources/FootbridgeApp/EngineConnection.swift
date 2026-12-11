@@ -67,6 +67,8 @@ final class EngineConnection {
 
     var isRunning: Bool { state == .running }
 
+    var wantsToRun: Bool { wantsRunning }
+
     func start() {
         wantsRunning = true
         restartWork?.cancel()

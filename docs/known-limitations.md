@@ -21,7 +21,7 @@ Footbridge 0.1.0 is a pre-release. Features are covered by automated tests that 
 - **Apple Silicon only.** Intel Macs aren't supported yet.
 - **macOS 14 or later.**
 - **Runs while you're signed in.** Footbridge runs in your user session. It doesn't run before you sign in or for other user accounts on the Mac.
-- **Not available while asleep.** Clients can't connect, and new messages aren't detected, while the Mac is asleep or offline. Detection catches up after the Mac wakes.
+- **Not available while asleep.** Clients can't connect, and new messages aren't detected, while the Mac is asleep or offline. Detection catches up after the Mac wakes. **Keep this Mac awake while plugged in** is on by default in **Settings › Server**. It prevents idle sleep while the service runs, but doesn't override battery, lid, or manual sleep behavior.
 
 ## Integrations
 

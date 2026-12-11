@@ -30,7 +30,7 @@ You need:
     ]
     ```
 
-- Your Mac awake, online and signed in, with Footbridge running.
+- Your Mac awake, online and signed in, with Footbridge running. By default, Footbridge prevents idle sleep while the service is on and the Mac is plugged in. You can turn this off in **Settings › Server**.
 
 See Tailscale's [Funnel documentation](https://tailscale.com/kb/1223/funnel) for the current requirements.
 

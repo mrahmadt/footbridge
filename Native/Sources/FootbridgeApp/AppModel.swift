@@ -17,8 +17,10 @@ struct KeyReveal: Identifiable, Equatable {
 final class AppModel: ObservableObject {
     private(set) static weak var current: AppModel?
     static let runAtLaunchKey = "service.runAtLaunch"
+    static let keepAwakeKey = "power.keepAwake"
 
     let permissions = PermissionCenter()
+    private let keepAwake = KeepAwake()
 
     @Published private(set) var engineState: EngineState = .stopped
     @Published private(set) var status: EngineStatus?
@@ -28,6 +30,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var activity: [AuditEntry] = []
     @Published private(set) var isMutating = false
     @Published private(set) var opensAtLogin = false
+    @Published private(set) var keepsMacAwake: Bool
+    @Published private(set) var isOnAdapterPower = true
     @Published var keyReveal: KeyReveal?
     @Published var errorMessage: String?
     @Published var settingsSelection: SettingsSection? = .permissions
@@ -46,6 +50,7 @@ final class AppModel: ObservableObject {
     private var pollTimer: Timer?
 
     init() {
+        keepsMacAwake = UserDefaults.standard.object(forKey: Self.keepAwakeKey) as? Bool ?? true
         let helpers = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
         engineExecutableURL = helpers.appendingPathComponent("footbridge-engine")
         do {
@@ -67,9 +72,14 @@ final class AppModel: ObservableObject {
         }
         Self.current = self
         refreshLoginItem()
+        isOnAdapterPower = keepAwake.isOnAdapterPower
+        keepAwake.onPowerSourceChange = { [weak self] onAdapter in
+            self?.isOnAdapterPower = onAdapter
+        }
         if UserDefaults.standard.object(forKey: Self.runAtLaunchKey) as? Bool ?? true {
             engine?.start()
         }
+        updateKeepAwake()
         pollTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.engineState == .running else { return }
@@ -104,11 +114,13 @@ final class AppModel: ObservableObject {
 
     func stopForTermination() {
         pollTimer?.invalidate()
+        keepAwake.setWanted(false)
         engine?.stopForTermination()
     }
 
     private func engineStateChanged(_ state: EngineState) {
         engineState = state
+        updateKeepAwake()
         if state == .running {
             Task {
                 await unlockSecrets()
@@ -828,6 +840,19 @@ final class AppModel: ObservableObject {
 
     func openLoginItemsSettings() {
         SMAppService.openSystemSettingsLoginItems()
+    }
+
+    // MARK: - Keep awake
+
+    func setKeepsMacAwake(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.keepAwakeKey)
+        keepsMacAwake = enabled
+        updateKeepAwake()
+    }
+
+    /// Holds while the service is on, including while the engine restarts after a crash.
+    private func updateKeepAwake() {
+        keepAwake.setWanted(keepsMacAwake && engine?.wantsToRun == true)
     }
 
     // MARK: - Helpers

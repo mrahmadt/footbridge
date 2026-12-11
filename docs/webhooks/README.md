@@ -147,7 +147,7 @@ Apple does not provide a public API that announces new mail or messages to other
 - A lightweight file check still runs every 5 seconds. It scans for new rows when the files change, when an earlier scan has unfinished work, or at least once every 60 seconds. This recovers missed notifications; filesystem monitoring does not remove periodic checks.
 - If monitoring fails, polling continues, Settings shows a warning, and monitoring is retried automatically. Source-read errors still back off up to once a minute, even if more file notifications arrive.
 - Monitoring is active only for enabled, authorized subscriptions while the encryption key is unlocked. Revoking access or removing the last subscription stops it.
-- Detection runs only while you are logged in and Footbridge is open. While the Mac is asleep, nothing is detected or delivered; missed messages are caught up after it wakes.
+- Detection runs only while you are logged in and Footbridge is open. While the Mac is asleep, nothing is detected or delivered; missed messages are caught up after it wakes. By default, Footbridge prevents idle sleep on a plugged-in Mac while the service runs. You can turn this off in **Settings › Server**.
 
 This requires **Full Disk Access** for Footbridge. Without it, subscriptions stay idle and Settings shows why.
 
