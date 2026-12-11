@@ -32,7 +32,11 @@ struct FootbridgeApp: App {
         MenuBarExtra {
             MenuPopover(model: model)
         } label: {
-            Label("Footbridge", systemImage: "network")
+            Label {
+                Text("Footbridge")
+            } icon: {
+                Image(nsImage: MenuBarIcon.image)
+            }
         }
         .menuBarExtraStyle(.window)
     }

@@ -51,7 +51,7 @@ Scripts/build-release.sh --unsigned
 
 This builds an ad-hoc signed disk image in `dist/` for testing. Its name ends in `UNSIGNED` and it isn't for distribution. A release build needs a Developer ID Application identity in `FOOTBRIDGE_RELEASE_IDENTITY` and a notarytool keychain profile in `FOOTBRIDGE_NOTARY_PROFILE`; see the comments at the top of the script. `--notarize-app-with-xcode` notarizes the app through the Apple account signed in to Xcode instead; without a notary profile the disk image stays unnotarized and its name ends in `DMG-NOT-NOTARIZED`. Never commit credentials or print them in logs.
 
-The application icon is drawn by `Scripts/make-app-icon.swift`. After changing the drawing, run `swift Scripts/make-app-icon.swift` and commit the regenerated `Native/Resources/AppIcon.icns`.
+The application icon is drawn by `Scripts/make-app-icon.swift`. After changing the drawing, run `swift Scripts/make-app-icon.swift` and commit the regenerated `Native/Resources/AppIcon.icns`. The menu-bar glyph in `Native/Sources/FootbridgeApp/MenuBarIcon.swift` draws the same bridge and keystone shapes; update it when the mark changes.
 
 ## Dependencies
 
