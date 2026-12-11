@@ -9,22 +9,10 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-struct RGB {
-    let r: CGFloat, g: CGFloat, b: CGFloat
-    func cg(_ alpha: CGFloat = 1) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: alpha) }
-    func scaled(_ k: CGFloat) -> RGB { RGB(r: r * k, g: g * k, b: b * k) }
-}
-
-// The same palette as the app's settings window.
-let paperTop = RGB(r: 0.985, g: 0.965, b: 0.905)
-let paperBottom = RGB(r: 0.925, g: 0.895, b: 0.805)
-let dividers = [
-    RGB(r: 0.10, g: 0.31, b: 0.66),  // ultramarine
-    RGB(r: 0.04, g: 0.48, b: 0.48),  // teal
-    RGB(r: 0.23, g: 0.52, b: 0.27),  // green
-    RGB(r: 0.87, g: 0.34, b: 0.12),  // orange
-    RGB(r: 0.96, g: 0.70, b: 0.12),  // yellow, the front divider
-]
+let tileTop = CGColor(srgbRed: 1, green: 0.976, blue: 0.91, alpha: 1)
+let tileBottom = CGColor(srgbRed: 0.929, green: 0.882, blue: 0.773, alpha: 1)
+let bridgeColor = CGColor(srgbRed: 0.094, green: 0.235, blue: 0.314, alpha: 1)
+let keystoneColor = CGColor(srgbRed: 0.851, green: 0.322, blue: 0.169, alpha: 1)
 
 /// A superellipse with the proportions of a macOS app-icon tile.
 func tilePath(in rect: CGRect) -> CGPath {
@@ -43,32 +31,44 @@ func tilePath(in rect: CGRect) -> CGPath {
     return path
 }
 
-/// A divider card with a tab on its top edge, in top-left-origin coordinates.
-func dividerPath(card: CGRect, tabX: CGFloat, tabWidth: CGFloat, tabHeight: CGFloat) -> CGPath {
-    let r: CGFloat = 34, tr: CGFloat = 22, fillet: CGFloat = 18
+func markPoint(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+    let scale: CGFloat = 824 / 114
+    return CGPoint(x: 100 + (x - 7) * scale, y: 100 + (y - 7) * scale)
+}
+
+func bridgePier(right: Bool) -> CGPath {
     let p = CGMutablePath()
-    let top = card.minY, bottom = card.maxY, left = card.minX, right = card.maxX
-    let tabLeft = tabX, tabRight = tabX + tabWidth, tabTop = top - tabHeight
-    if tabLeft - fillet > left + r {
-        p.move(to: CGPoint(x: left, y: top + r))
-        p.addArc(tangent1End: CGPoint(x: left, y: top), tangent2End: CGPoint(x: left + r, y: top), radius: r)
-        p.addLine(to: CGPoint(x: tabLeft - fillet, y: top))
-        p.addQuadCurve(to: CGPoint(x: tabLeft, y: top - fillet), control: CGPoint(x: tabLeft, y: top))
+    if right {
+        p.move(to: markPoint(108, 53))
+        p.addLine(to: markPoint(98, 53))
+        p.addCurve(to: markPoint(76, 44), control1: markPoint(89, 53), control2: markPoint(84, 46))
+        p.addLine(to: markPoint(70.5, 62))
+        p.addCurve(to: markPoint(87, 85), control1: markPoint(81, 65), control2: markPoint(87, 74))
+        p.addLine(to: markPoint(87, 88))
+        p.addLine(to: markPoint(103, 88))
+        p.addLine(to: markPoint(103, 65))
+        p.addLine(to: markPoint(108, 65))
     } else {
-        // A tab flush with the left edge continues that edge straight up.
-        p.move(to: CGPoint(x: tabLeft, y: top))
+        p.move(to: markPoint(20, 53))
+        p.addLine(to: markPoint(30, 53))
+        p.addCurve(to: markPoint(52, 44), control1: markPoint(39, 53), control2: markPoint(44, 46))
+        p.addLine(to: markPoint(57.5, 62))
+        p.addCurve(to: markPoint(41, 85), control1: markPoint(47, 65), control2: markPoint(41, 74))
+        p.addLine(to: markPoint(41, 88))
+        p.addLine(to: markPoint(25, 88))
+        p.addLine(to: markPoint(25, 65))
+        p.addLine(to: markPoint(20, 65))
     }
-    p.addArc(tangent1End: CGPoint(x: tabLeft, y: tabTop), tangent2End: CGPoint(x: tabLeft + tr, y: tabTop), radius: tr)
-    p.addArc(tangent1End: CGPoint(x: tabRight, y: tabTop), tangent2End: CGPoint(x: tabRight, y: tabTop + tr), radius: tr)
-    if tabRight + fillet < right - r {
-        p.addLine(to: CGPoint(x: tabRight, y: top - fillet))
-        p.addQuadCurve(to: CGPoint(x: tabRight + fillet, y: top), control: CGPoint(x: tabRight, y: top))
-        p.addArc(tangent1End: CGPoint(x: right, y: top), tangent2End: CGPoint(x: right, y: top + r), radius: r)
-    } else {
-        p.addArc(tangent1End: CGPoint(x: right, y: top), tangent2End: CGPoint(x: right, y: top + r), radius: tr)
-    }
-    p.addArc(tangent1End: CGPoint(x: right, y: bottom), tangent2End: CGPoint(x: right - r, y: bottom), radius: r)
-    p.addArc(tangent1End: CGPoint(x: left, y: bottom), tangent2End: CGPoint(x: left, y: bottom - r), radius: r)
+    p.closeSubpath()
+    return p
+}
+
+func keystonePath() -> CGPath {
+    let p = CGMutablePath()
+    p.move(to: markPoint(53.8, 39.5))
+    p.addQuadCurve(to: markPoint(74.2, 39.5), control: markPoint(64, 36.9))
+    p.addLine(to: markPoint(67.9, 60.8))
+    p.addQuadCurve(to: markPoint(60.1, 60.8), control: markPoint(64, 60))
     p.closeSubpath()
     return p
 }
@@ -87,64 +87,28 @@ func drawIcon(pixels: Int) -> CGImage {
     let tileShape = tilePath(in: tile)
 
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: 10), blur: 24, color: CGColor(gray: 0, alpha: 0.28))
+    ctx.setShadow(offset: CGSize(width: 0, height: 10), blur: 24, color: CGColor(gray: 0, alpha: 0.16))
     ctx.addPath(tileShape)
-    ctx.setFillColor(paperBottom.cg())
+    ctx.setFillColor(tileBottom)
     ctx.fillPath()
     ctx.restoreGState()
 
     ctx.saveGState()
     ctx.addPath(tileShape)
     ctx.clip()
-    let paper = CGGradient(
+    let tileGradient = CGGradient(
         colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-        colors: [paperTop.cg(), paperBottom.cg()] as CFArray, locations: [0, 1])!
-    ctx.drawLinearGradient(paper, start: CGPoint(x: 0, y: tile.minY), end: CGPoint(x: 0, y: tile.maxY), options: [])
+        colors: [tileTop, tileBottom] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(tileGradient, start: CGPoint(x: 0, y: tile.minY), end: CGPoint(x: 0, y: tile.maxY), options: [])
 
-    let cardLeft: CGFloat = 196, cardRight: CGFloat = 828, cardBottom: CGFloat = 812
-    let firstTop: CGFloat = 282, step: CGFloat = 86
-    let tabWidth: CGFloat = 196, tabHeight: CGFloat = 74
-    let tabStride = (cardRight - cardLeft - tabWidth) / CGFloat(dividers.count - 1)
-    for (i, color) in dividers.enumerated() {
-        let card = CGRect(x: cardLeft, y: firstTop + CGFloat(i) * step, width: cardRight - cardLeft,
-                          height: cardBottom - (firstTop + CGFloat(i) * step))
-        let shape = dividerPath(card: card, tabX: cardLeft + CGFloat(i) * tabStride, tabWidth: tabWidth, tabHeight: tabHeight)
+    ctx.addPath(bridgePier(right: false))
+    ctx.addPath(bridgePier(right: true))
+    ctx.setFillColor(bridgeColor)
+    ctx.fillPath()
 
-        ctx.saveGState()
-        ctx.setShadow(offset: .zero, blur: 18, color: CGColor(gray: 0, alpha: 0.24))
-        ctx.addPath(shape)
-        ctx.setFillColor(color.cg())
-        ctx.fillPath()
-        ctx.restoreGState()
-
-        ctx.saveGState()
-        ctx.addPath(shape)
-        ctx.clip()
-        let sheen = CGGradient(
-            colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-            colors: [CGColor(gray: 1, alpha: 0.20), CGColor(gray: 1, alpha: 0)] as CFArray, locations: [0, 1])!
-        ctx.drawLinearGradient(sheen, start: CGPoint(x: 0, y: card.minY - tabHeight),
-                               end: CGPoint(x: 0, y: card.minY + step), options: [])
-        ctx.restoreGState()
-
-        ctx.addPath(shape)
-        ctx.setStrokeColor(color.scaled(0.78).cg(0.55))
-        ctx.setLineWidth(3)
-        ctx.strokePath()
-    }
-
-    // Ruled lines on the front divider read as a record without adding text to the icon.
-    let front = dividers[dividers.count - 1].scaled(0.80)
-    let frontTop = firstTop + CGFloat(dividers.count - 1) * step
-    ctx.setStrokeColor(front.cg(0.55))
-    ctx.setLineWidth(14)
-    ctx.setLineCap(.round)
-    for (j, width) in [360.0, 250.0].enumerated() {
-        let y = frontTop + 76 + CGFloat(j) * 52
-        ctx.move(to: CGPoint(x: cardLeft + 60, y: y))
-        ctx.addLine(to: CGPoint(x: cardLeft + 60 + CGFloat(width), y: y))
-    }
-    ctx.strokePath()
+    ctx.addPath(keystonePath())
+    ctx.setFillColor(keystoneColor)
+    ctx.fillPath()
     ctx.restoreGState()
 
     ctx.addPath(tileShape)
