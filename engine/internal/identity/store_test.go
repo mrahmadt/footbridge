@@ -156,6 +156,82 @@ func TestCredentialIsNotPersistedAndGrantsSurviveRestart(t *testing.T) {
 	}
 }
 
+func TestICloudDriveFoldersAreValidatedAndPersistPerClient(t *testing.T) {
+	path := privateStorePath(t)
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := store.CreateClient("First")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := store.CreateClient("Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{"relative"}, {"/"}, {"/drive/../escape"}} {
+		if err := store.SetICloudDriveFolders(first.ID, bad); err == nil {
+			t.Fatalf("SetICloudDriveFolders(%q) succeeded", bad)
+		}
+	}
+	if err := store.SetICloudDriveFolders(first.ID, []string{"/drive/work"}); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders := map[string][]string{}
+	for _, client := range reopened.Clients() {
+		folders[client.ID] = client.ICloudDriveFolders
+	}
+	if got := folders[first.ID]; len(got) != 1 || got[0] != "/drive/work" {
+		t.Fatalf("first client folders = %q", got)
+	}
+	if got := folders[second.ID]; len(got) != 0 {
+		t.Fatalf("second client folders = %q", got)
+	}
+}
+
+func TestICloudDriveWriteIsOffByDefaultAndPersistsPerClient(t *testing.T) {
+	path := privateStorePath(t)
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := store.CreateClient("First")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := store.CreateClient("Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.ICloudDriveWrite {
+		t.Fatal("a new client may change iCloud Drive files")
+	}
+	if err := store.SetICloudDriveWrite("missing", true); err == nil {
+		t.Fatal("SetICloudDriveWrite succeeded for an unknown client")
+	}
+	if err := store.SetICloudDriveWrite(first.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := map[string]bool{}
+	for _, client := range reopened.Clients() {
+		write[client.ID] = client.ICloudDriveWrite
+	}
+	if !write[first.ID] || write[second.ID] {
+		t.Fatalf("write access after reopening = %v", write)
+	}
+}
+
 func TestLocationPrecisionDefaultsToPreciseAndPersistsPerClient(t *testing.T) {
 	path := privateStorePath(t)
 	store, err := OpenStore(path)

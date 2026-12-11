@@ -37,7 +37,7 @@ type notesReadInput struct {
 
 type notesWriteInput struct {
 	NoteID           string `json:"note_id,omitempty" jsonschema:"Note to update; omit to create a new note."`
-	Title            string `json:"title,omitempty" jsonschema:"Title placed on the first line of the note."`
+	Title            string `json:"title,omitempty" jsonschema:"Title placed on the first line. A matching leading paragraph or heading is reused."`
 	Content          string `json:"content,omitempty" jsonschema:"Note body. When updating, replaces the whole body."`
 	Format           string `json:"format,omitempty" jsonschema:"Format of content: markdown (default), html, or text."`
 	FolderID         string `json:"folder_id,omitempty" jsonschema:"Folder for a new note, or folder to move an existing note to."`
@@ -320,25 +320,28 @@ func shapeNote(raw json.RawMessage, format string, maxChars int) (object, error)
 		bodyHTML = nil
 	}
 	var content string
+	var title string
+	_ = json.Unmarshal(note["title"], &title)
 	switch format {
 	case "text":
 		if plain != nil {
 			content = *plain
 		}
-	case "markdown":
+	case "markdown", "html":
 		if bodyHTML != nil {
-			content = htmlToMarkdown(*bodyHTML)
+			var err error
+			content, err = formatNoteBody(*bodyHTML, format, title, false)
+			if err != nil {
+				return nil, &tools.Error{Code: tools.CodeUnsupportedFormat, Message: "the note body could not be converted; request text"}
+			}
+		} else if format == "html" {
+			note["content"] = json.RawMessage("null")
+			note["content_unavailable"] = mustJSON("the note body is too large to return as HTML; request text")
+			return object{"note": mustJSON(note)}, nil
 		} else if plain != nil {
 			content = *plain
 			note["format"] = mustJSON("text")
 		}
-	case "html":
-		if bodyHTML == nil {
-			note["content"] = json.RawMessage("null")
-			note["content_unavailable"] = mustJSON("the note body is too large to return as HTML; request text")
-			return object{"note": mustJSON(note)}, nil
-		}
-		content = SanitizeHTML(*bodyHTML)
 	}
 	content, truncated := truncateRunes(content, maxChars)
 	note["content"] = mustJSON(content)

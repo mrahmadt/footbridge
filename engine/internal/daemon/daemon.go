@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -69,6 +70,9 @@ type Daemon struct {
 	local         *listenerSet
 	network       *listenerSet
 	routes        map[string]http.Handler
+	downloads     linkSet[string]
+	uploads       linkSet[integrations.UploadTarget]
+	activeUploads atomic.Int32
 	ops           map[string]OpHandler
 	notify        func(event string, data any)
 	controlActive bool
@@ -114,6 +118,7 @@ func Open(opts Options) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	_ = os.RemoveAll(filepath.Join(opts.SupportDir, uploadDirName))
 	d := &Daemon{opts: opts, lock: lock, routes: map[string]http.Handler{}, ops: map[string]OpHandler{}, notify: func(string, any) {}, stopTick: make(chan struct{}),
 		bridge: newLimitedCaller(opts.Bridge, maxConcurrentNative), sealer: &seal.Sealer{}}
 	fail := func(err error) (*Daemon, error) {
@@ -135,13 +140,16 @@ func Open(opts Options) (*Daemon, error) {
 	}
 	d.registry = tools.NewRegistry()
 	integrations.Register(d.registry, integrations.Deps{
-		Bridge:             d.bridge,
-		Now:                opts.Now,
-		ConfirmationKey:    confirmation,
-		AttachmentFolders:  d.attachmentFolders,
-		ICloudDriveFolders: d.iCloudDriveFolders,
-		CurrentLocation:    d.currentLocation,
+		Bridge:            d.bridge,
+		Now:               opts.Now,
+		ConfirmationKey:   confirmation,
+		AttachmentFolders: d.attachmentFolders,
+		DownloadLinks:     d,
+		UploadLinks:       d,
+		CurrentLocation:   d.currentLocation,
 	})
+	d.Handle(downloadRoute, http.HandlerFunc(d.serveDownload))
+	d.Handle(uploadRoute, http.HandlerFunc(d.serveUpload))
 	d.executor = &tools.Executor{Registry: d.registry, Store: d.store, Observe: d.activity.record}
 	d.mcp = &mcpserver.Server{Store: d.store, Executor: d.executor, Touch: d.activity.touch}
 	d.failures = netpolicy.NewFailureLimiter(time.Minute, 10, 200, 5*time.Minute)
@@ -286,12 +294,6 @@ func (d *Daemon) attachmentFolders() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return append([]string(nil), d.config.AttachmentFolders...)
-}
-
-func (d *Daemon) iCloudDriveFolders() []string {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return append([]string(nil), d.config.ICloudDriveFolders...)
 }
 
 // listenerSet is one HTTP server bound to one or more sockets.

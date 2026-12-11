@@ -44,6 +44,14 @@ let syncOps: [String: SyncOp] = [
     "icloud_drive.metadata": ICloudDriveOps.metadata,
     "icloud_drive.read": ICloudDriveOps.read,
     "icloud_drive.download": ICloudDriveOps.download,
+    "icloud_drive.resolve": ICloudDriveOps.resolveForDownload,
+    "icloud_drive.check_destination": ICloudDriveOps.checkDestination,
+    "icloud_drive.create_folder": ICloudDriveOps.createFolder,
+    "icloud_drive.create_file": ICloudDriveOps.createFile,
+    "icloud_drive.rename": ICloudDriveOps.renameItem,
+    "icloud_drive.move": ICloudDriveOps.moveItem,
+    "icloud_drive.copy": ICloudDriveOps.copyItem,
+    "icloud_drive.trash": ICloudDriveOps.trashItem,
     "shortcuts.list": ShortcutsOps.list,
     "shortcuts.get": ShortcutsOps.get,
     "shortcuts.run": ShortcutsOps.run,
@@ -64,6 +72,8 @@ let syncOps: [String: SyncOp] = [
     "messages.since": MessagesOps.since,
     "permissions.status": PermissionsOps.status,
     "files.describe": FilesOps.describe,
+    "weather.current": WeatherOps.current,
+    "weather.forecast": WeatherOps.forecast,
 ]
 
 typealias AsyncOp = (Params) async throws -> Any?

@@ -19,7 +19,7 @@ Request permissions in **Settings › Permissions**. Each permission only lets F
 | Automation: Reminders | Reminders | Show a reminder in Reminders when a client asks to open it |
 | Automation: Shortcuts Events | Shortcuts | List shortcuts and find the one a client asks to inspect or run |
 | Full Disk Access | Messages, Mail, and their webhooks | Read-only access to the local Messages database (`~/Library/Messages/chat.db`) and Mail's index and messages (`~/Library/Mail`) |
-| Folder selection | iCloud Drive | The system folder picker lets you explicitly approve iCloud-managed folders; no broad file-system permission is requested |
+| Folder selection | iCloud Drive | For each client, the system folder picker lets you choose iCloud Drive or folders inside it; no broad file-system permission is requested |
 | Local Network | Private-network access and private webhook receivers | Serve clients and deliver webhooks on your local network |
 
 Footbridge does not request Accessibility, Screen Recording, Input Monitoring, Camera, or Microphone. It never controls the mouse or keyboard or reads the screen.
@@ -45,8 +45,9 @@ Mail and Messages webhooks also monitor local database-directory change notifica
 | Path | What leaves the Mac | Who controls it |
 |---|---|---|
 | MCP clients | Tool results: the Apple-app content the client requested, within its grants | You choose the clients. AI assistants usually send tool results to their own cloud models; read your client's privacy policy. |
-| iCloud Drive | Files or metadata from folders you explicitly approve, only when an authorized client requests them | The owner selects/removes folders in Settings; the iCloud Drive integration is read-only |
+| iCloud Drive | Files or metadata from the folders you choose for that client, only when it requests them; download links let whoever holds the link fetch that one file once within 10 minutes; with Allow changes on, the client can also create, rename, move, copy, and move to Trash items in those folders, and upload links let whoever holds the link send one file once within 10 minutes | The owner selects/removes each client's folders in Settings › Clients; each client has its own **Allow changes** switch, off by default; access is checked again when a link is used; a client can't overwrite files, delete permanently, or empty the Trash |
 | Apple Maps | For the Maps integration: the search text, addresses, and coordinates a client sends with each Maps request, along with the request metadata Apple's MapKit framework adds | Apple. Only clients granted Maps can send requests. See Apple's Maps privacy information. |
+| Apple Weather | For the Weather integration: the city, state, and country a client sends, plus the Cupertino, California sample place used during setup, through the weather actions of the Footbridge Weather shortcut, which run in Shortcuts on this Mac. Adding the shortcut signs it with the `shortcuts` command, which may contact Apple. | Apple. Only clients granted Weather can send requests. Weather doesn't use the Mac's location. |
 | Webhooks | New-message events: metadata by default, and message text if you opt in per subscription | You add each destination and approve private-network ones. See [Webhooks](webhooks/README.md#what-a-payload-contains). |
 | Public remote access | Encrypted MCP traffic relayed through Tailscale; Tailscale sees the device name, client IP addresses, and traffic timing and volume | Off by default. See [Public remote access](remote-access.md#what-tailscale-can-see). |
 | Tailscale coordination | When remote access is on: this Mac's Tailscale identity, keys, and network metadata | Tailscale. See its privacy policy. |
@@ -62,7 +63,7 @@ Everything is in `~/Library/Application Support/Footbridge/`, readable only by y
 | Item | Contents | Retention |
 |---|---|---|
 | `clients.json` | Client names, integration grants, preferences, and SHA-256 hashes of keys; never the keys themselves | Until you delete the client |
-| `config.json` | Server, network, remote access, Mail attachment-folder, and iCloud Drive approved-folder settings | Until you change them |
+| `config.json` | Server, network, remote access, and Mail attachment-folder settings | Until you change them |
 | `oauth.db` | OAuth client registrations and SHA-256 digests of tokens | Tokens expire as described in [OAuth](oauth.md#tokens-and-limits) |
 | `webhooks/webhooks.db` | Subscriptions, encrypted signing secrets, event metadata, and delivery attempts; message text is read from the source at delivery time and isn't stored | 14 days; events still pending delivery are kept until they finish |
 | `logs/audit-*.jsonl` | One line per tool call: time, client ID, tool, integration, outcome, and connection type. Never arguments, results, or content | 30 days |

@@ -307,33 +307,61 @@ func TestControlRejectsMalformedAndUnknownRequests(t *testing.T) {
 	}
 }
 
-func TestICloudDriveFoldersPersistAndRejectFiles(t *testing.T) {
+func TestClientICloudDriveFoldersPersistAndRejectFiles(t *testing.T) {
 	dir := supportDir(t)
-	d, control := startDaemon(t, dir, &countingBridge{})
+	_, control := startDaemon(t, dir, &countingBridge{})
 	approved, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := control.mustCall("settings.update", map[string]any{"icloud_drive_folders": []string{approved}})
-	folders, ok := settings["icloud_drive_folders"].([]any)
-	if !ok || len(folders) != 1 || folders[0] != approved {
-		t.Fatalf("settings folders = %#v", settings["icloud_drive_folders"])
+	created := control.mustCall("clients.create", map[string]any{
+		"name": "drive", "grants": []string{"icloud_drive"}, "icloud_drive_folders": []string{approved},
+	})
+	client, _ := created["client"].(map[string]any)
+	id, _ := client["id"].(string)
+	if folders, ok := client["icloud_drive_folders"].([]any); !ok || len(folders) != 1 || folders[0] != approved {
+		t.Fatalf("created folders = %#v", client["icloud_drive_folders"])
 	}
-	if got := d.Config().ICloudDriveFolders; len(got) != 1 || got[0] != approved {
-		t.Fatalf("persisted folders = %#v", got)
+	other := control.mustCall("clients.create", map[string]any{"name": "other", "grants": []string{"icloud_drive"}})
+	if otherClient, _ := other["client"].(map[string]any); otherClient["icloud_drive_folders"] != nil {
+		t.Fatalf("another client inherited folders: %#v", otherClient["icloud_drive_folders"])
 	}
 
 	file := filepath.Join(t.TempDir(), "not-a-folder")
 	if err := os.WriteFile(file, []byte("fixture"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, failure := control.call("settings.update", map[string]any{"icloud_drive_folders": []string{file}}); failure == nil || failure["code"] != "invalid" {
+	if _, failure := control.call("clients.icloud_drive_folders", map[string]any{"id": id, "folders": []string{file}}); failure == nil || failure["code"] != "invalid" {
 		t.Fatalf("file approval must be refused: %v", failure)
 	}
-	settings = control.mustCall("settings.update", map[string]any{"icloud_drive_folders": []string{}})
-	folders, ok = settings["icloud_drive_folders"].([]any)
-	if !ok || len(folders) != 0 {
-		t.Fatalf("removed folders = %#v", settings["icloud_drive_folders"])
+	updated := control.mustCall("clients.icloud_drive_folders", map[string]any{"id": id, "folders": []string{}})
+	if updated["icloud_drive_folders"] != nil {
+		t.Fatalf("removed folders = %#v", updated["icloud_drive_folders"])
+	}
+}
+
+func TestClientICloudDriveWriteIsOptInAndSwitchable(t *testing.T) {
+	_, control := startDaemon(t, supportDir(t), &countingBridge{})
+	plain := control.mustCall("clients.create", map[string]any{"name": "reader", "grants": []string{"icloud_drive"}})
+	if client, _ := plain["client"].(map[string]any); client["icloud_drive_write"] != nil {
+		t.Fatalf("a new client may change files: %#v", client["icloud_drive_write"])
+	}
+	created := control.mustCall("clients.create", map[string]any{"name": "writer", "grants": []string{"icloud_drive"}, "icloud_drive_write": true})
+	client, _ := created["client"].(map[string]any)
+	id, _ := client["id"].(string)
+	if client["icloud_drive_write"] != true {
+		t.Fatalf("created client = %#v", client)
+	}
+	off := control.mustCall("clients.icloud_drive_write", map[string]any{"id": id, "enabled": false})
+	if off["icloud_drive_write"] != nil {
+		t.Fatalf("after switching off = %#v", off["icloud_drive_write"])
+	}
+	on := control.mustCall("clients.icloud_drive_write", map[string]any{"id": id, "enabled": true})
+	if on["icloud_drive_write"] != true {
+		t.Fatalf("after switching on = %#v", on["icloud_drive_write"])
+	}
+	if _, failure := control.call("clients.icloud_drive_write", map[string]any{"id": "missing", "enabled": true}); failure == nil || failure["code"] != "not_found" {
+		t.Fatalf("unknown client: %v", failure)
 	}
 }
 

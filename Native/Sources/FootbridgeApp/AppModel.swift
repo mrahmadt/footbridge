@@ -249,19 +249,30 @@ final class AppModel: ObservableObject {
 
     // MARK: - Clients
 
-    func createClient(name: String, grants: Set<Integration>, locationPrecision: LocationPrecision = .precise) {
+    func createClient(
+        name: String,
+        grants: Set<Integration>,
+        icloudDriveFolders: [String] = [],
+        icloudDriveWrite: Bool = false,
+        locationPrecision: LocationPrecision = .precise
+    ) {
         struct Params: Encodable {
             var name: String
             var grants: [String]
+            var icloudDriveFolders: [String]
+            var icloudDriveWrite: Bool
             var locationPrecision: LocationPrecision
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let folders = grants.contains(.icloud_drive) ? icloudDriveFolders : []
         mutate { engine in
             let issued = try await engine.call(
                 "clients.create",
                 Params(
                     name: trimmed,
                     grants: Integration.allCases.filter(grants.contains).map(\.rawValue),
+                    icloudDriveFolders: folders,
+                    icloudDriveWrite: grants.contains(.icloud_drive) && icloudDriveWrite,
                     locationPrecision: grants.contains(.location) ? locationPrecision : .precise
                 ),
                 as: IssuedKey.self
@@ -712,28 +723,37 @@ final class AppModel: ObservableObject {
         updateSettings(Params(attachmentFolders: folders))
     }
 
-    func addICloudDriveFolder(_ url: URL) {
-        guard var folders = settings?.icloudDriveFolders else { return }
-        let path = url.standardizedFileURL.path
-        guard !folders.contains(path), folders.count < 32 else { return }
-        do {
-            let values = try url.resourceValues(forKeys: [.isUbiquitousItemKey])
-            guard values.isUbiquitousItem == true else {
-                errorMessage = "Choose a folder managed by iCloud Drive."
-                return
-            }
-        } catch {
-            report(error)
-            return
+    /// Returns the path to store for an iCloud Drive folder, or reports why it can't be used.
+    func iCloudDriveFolderPath(_ url: URL) -> String? {
+        guard ICloudDriveOps.isICloudDriveFolder(url) else {
+            errorMessage = "Choose iCloud Drive or a folder inside it."
+            return nil
         }
-        folders.append(path)
-        setICloudDriveFolders(folders)
+        return url.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    func removeICloudDriveFolder(_ path: String) {
-        guard var folders = settings?.icloudDriveFolders else { return }
+    func addICloudDriveFolder(_ url: URL, for client: ClientInfo) {
+        var folders = client.icloudDriveFolders ?? []
+        guard let path = iCloudDriveFolderPath(url), !folders.contains(path), folders.count < 32 else { return }
+        folders.append(path)
+        setICloudDriveFolders(folders, for: client)
+    }
+
+    func removeICloudDriveFolder(_ path: String, for client: ClientInfo) {
+        var folders = client.icloudDriveFolders ?? []
         folders.removeAll { $0 == path }
-        setICloudDriveFolders(folders)
+        setICloudDriveFolders(folders, for: client)
+    }
+
+    func setICloudDriveWrite(_ enabled: Bool, for client: ClientInfo) {
+        struct Params: Encodable { var id: String; var enabled: Bool }
+        mutate { engine in
+            self.upsert(try await engine.call(
+                "clients.icloud_drive_write",
+                Params(id: client.id, enabled: enabled),
+                as: ClientInfo.self
+            ))
+        }
     }
 
     func setLocationPrecision(_ precision: LocationPrecision, for client: ClientInfo) {
@@ -747,9 +767,15 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func setICloudDriveFolders(_ folders: [String]) {
-        struct Params: Encodable { var icloudDriveFolders: [String] }
-        updateSettings(Params(icloudDriveFolders: folders))
+    private func setICloudDriveFolders(_ folders: [String], for client: ClientInfo) {
+        struct Params: Encodable { var id: String; var folders: [String] }
+        mutate { engine in
+            self.upsert(try await engine.call(
+                "clients.icloud_drive_folders",
+                Params(id: client.id, folders: folders),
+                as: ClientInfo.self
+            ))
+        }
     }
 
     private func updateSettings(_ params: some Encodable) {

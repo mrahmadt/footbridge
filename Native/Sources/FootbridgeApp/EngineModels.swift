@@ -11,6 +11,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     case icloud_drive
     case maps
     case location
+    case weather
 
     var id: String { rawValue }
 
@@ -26,6 +27,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .icloud_drive: "iCloud Drive"
         case .maps: "Maps"
         case .location: "Location"
+        case .weather: "Weather"
         }
     }
 
@@ -41,6 +43,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .icloud_drive: "icloud"
         case .maps: "map"
         case .location: "location"
+        case .weather: "cloud.sun"
         }
     }
 
@@ -66,6 +69,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
             "Search places, find what's nearby, get directions and travel times, and look up addresses."
         case .location:
             "Get this Mac's current location."
+        case .weather:
+            "Get the current weather and forecasts for any city."
         }
     }
 
@@ -82,6 +87,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .icloud_drive: []
         case .maps: []
         case .location: [.location]
+        case .weather: []
         }
     }
 
@@ -95,6 +101,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
             "Searches, addresses, and coordinates a client sends are passed to Apple Maps to answer the request."
         case .location:
             "Gives a client your precise position. Grant it only to clients you trust with where you are."
+        case .weather:
+            "Uses the Footbridge Weather shortcut on this Mac. The cities clients ask about are sent to Apple to get their weather."
         default:
             nil
         }
@@ -373,6 +381,8 @@ struct ClientInfo: Codable, Identifiable, Equatable {
     var lastUsedAt: Date?
     var lastVia: String?
     var recentlyActive: Bool
+    var icloudDriveFolders: [String]?
+    var icloudDriveWrite: Bool?
     var locationPrecision: LocationPrecision?
 
     func isGranted(_ integration: Integration) -> Bool {
@@ -410,7 +420,6 @@ struct EngineSettings: Codable, Equatable {
     var version: Int
     var localPort: Int
     var attachmentFolders: [String]
-    var icloudDriveFolders: [String]
     var network: NetworkSettings
     var remote: RemoteSettings
     var interactiveUiDefault: Bool

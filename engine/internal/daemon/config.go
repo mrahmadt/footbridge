@@ -17,20 +17,18 @@ const (
 	// DefaultLocalPort is the loopback MCP port.
 	DefaultLocalPort = 39281
 	// DefaultNetworkPort is the private-network HTTPS port.
-	DefaultNetworkPort    = 39282
-	maxAttachmentFolders  = 32
-	maxICloudDriveFolders = 32
-	maxAllowlistEntries   = 64
+	DefaultNetworkPort   = 39282
+	maxAttachmentFolders = 32
+	maxAllowlistEntries  = 64
 )
 
 // Config is the engine's persisted, non-secret configuration.
 type Config struct {
-	Version            int           `json:"version"`
-	LocalPort          int           `json:"local_port"`
-	AttachmentFolders  []string      `json:"attachment_folders"`
-	ICloudDriveFolders []string      `json:"icloud_drive_folders"`
-	Network            NetworkConfig `json:"network"`
-	Remote             RemoteConfig  `json:"remote"`
+	Version           int           `json:"version"`
+	LocalPort         int           `json:"local_port"`
+	AttachmentFolders []string      `json:"attachment_folders"`
+	Network           NetworkConfig `json:"network"`
+	Remote            RemoteConfig  `json:"remote"`
 }
 
 // NetworkConfig controls the optional private-network listener.
@@ -72,12 +70,11 @@ type RemoteConfig struct {
 
 func defaultConfig() Config {
 	return Config{
-		Version:            configVersion,
-		LocalPort:          DefaultLocalPort,
-		AttachmentFolders:  []string{},
-		ICloudDriveFolders: []string{},
-		Network:            NetworkConfig{Port: DefaultNetworkPort, Allowlist: []string{}, TLSMode: TLSSelfSigned, Hostnames: []string{}},
-		Remote:             RemoteConfig{Hostname: "footbridge"},
+		Version:           configVersion,
+		LocalPort:         DefaultLocalPort,
+		AttachmentFolders: []string{},
+		Network:           NetworkConfig{Port: DefaultNetworkPort, Allowlist: []string{}, TLSMode: TLSSelfSigned, Hostnames: []string{}},
+		Remote:            RemoteConfig{Hostname: "footbridge"},
 	}
 }
 
@@ -95,14 +92,6 @@ func (c Config) Validate() error {
 	for _, folder := range c.AttachmentFolders {
 		if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder || folder == "/" {
 			return fmt.Errorf("attachment folder %q must be a clean absolute path other than /", folder)
-		}
-	}
-	if len(c.ICloudDriveFolders) > maxICloudDriveFolders {
-		return fmt.Errorf("at most %d iCloud Drive folders are allowed", maxICloudDriveFolders)
-	}
-	for _, folder := range c.ICloudDriveFolders {
-		if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder || folder == "/" {
-			return fmt.Errorf("iCloud Drive folder %q must be a clean absolute path other than /", folder)
 		}
 	}
 	if err := c.Network.validate(c.LocalPort); err != nil {
@@ -230,9 +219,6 @@ func loadConfig(path string) (Config, error) {
 	}
 	if config.AttachmentFolders == nil {
 		config.AttachmentFolders = []string{}
-	}
-	if config.ICloudDriveFolders == nil {
-		config.ICloudDriveFolders = []string{}
 	}
 	if config.Network.Allowlist == nil {
 		config.Network.Allowlist = []string{}

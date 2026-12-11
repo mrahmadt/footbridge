@@ -4,14 +4,18 @@ import PDFKit
 import UniformTypeIdentifiers
 
 public enum ICloudDriveOps {
-    private static let maxReadBytes = 8 * 1024 * 1024
+    static let maxReadBytes = 8 * 1024 * 1024
+    static let cloudDocsContainer = "com~apple~CloudDocs"
 
-    private struct Locator: Codable {
+    /// Replaces `~/Library/Mobile Documents` in tests.
+    static var mobileDocumentsOverride: URL?
+
+    struct Locator: Codable {
         var rootID: String
         var relativePath: String
     }
 
-    private static let resourceKeys: Set<URLResourceKey> = [
+    static let resourceKeys: Set<URLResourceKey> = [
         .isDirectoryKey,
         .isSymbolicLinkKey,
         .fileSizeKey,
@@ -27,11 +31,11 @@ public enum ICloudDriveOps {
         let page = try p.page()
         let items: [[String: Any]]
         if let folderID = try p.string("folder_id"), !folderID.isEmpty {
-            let folder = try resolve(folderID, in: roots)
+            let folder = try resolve(folderID, in: roots.all)
             try requireDirectory(folder.url)
-            items = try children(of: folder)
+            items = try children(of: folder, roots: roots)
         } else {
-            items = try roots.map { root in
+            items = try roots.selected.map { root in
                 try item(root: root.url, relativePath: "", url: root.url)
             }
         }
@@ -46,11 +50,13 @@ public enum ICloudDriveOps {
 
         let scopes: [ResolvedItem]
         if let folderID = try p.string("folder_id"), !folderID.isEmpty {
-            let folder = try resolve(folderID, in: roots)
+            let folder = try resolve(folderID, in: roots.all)
             try requireDirectory(folder.url)
-            scopes = [folder]
+            scopes = folder.relativePath.isEmpty && folder.root.path == roots.cloudDocs?.path
+                ? [folder] + roots.appFolders
+                : [folder]
         } else {
-            scopes = roots.map { ResolvedItem(root: $0.url, relativePath: "", url: $0.url) }
+            scopes = roots.all
         }
 
         var results: [[String: Any]] = []
@@ -97,13 +103,13 @@ public enum ICloudDriveOps {
 
     public static func metadata(_ p: Params) throws -> Any? {
         let roots = try approvedRoots(p)
-        let resolved = try resolve(p.requiredString("item_id"), in: roots)
+        let resolved = try resolve(p.requiredString("item_id"), in: roots.all)
         return try item(root: resolved.root, relativePath: resolved.relativePath, url: resolved.url)
     }
 
     public static func read(_ p: Params) throws -> Any? {
         let roots = try approvedRoots(p)
-        let resolved = try resolve(p.requiredString("item_id"), in: roots)
+        let resolved = try resolve(p.requiredString("item_id"), in: roots.all)
         try requireFile(resolved.url)
         let values = try readResourceValues(resolved.url, keys: [.fileSizeKey])
         guard let size = values.fileSize else {
@@ -154,7 +160,7 @@ public enum ICloudDriveOps {
 
     public static func download(_ p: Params) throws -> Any? {
         let roots = try approvedRoots(p)
-        let resolved = try resolve(p.requiredString("item_id"), in: roots)
+        let resolved = try resolve(p.requiredString("item_id"), in: roots.all)
         try requireFile(resolved.url)
 
         let maxBytes = try p.int("max_bytes") ?? 512 * 1024
@@ -188,6 +194,32 @@ public enum ICloudDriveOps {
         ]
     }
 
+    /// Resolves a file for a download link the engine serves itself. The local
+    /// path is returned only to the engine; clients receive an opaque link.
+    public static func resolveForDownload(_ p: Params) throws -> Any? {
+        let roots = try approvedRoots(p)
+        let resolved = try resolve(p.requiredString("item_id"), in: roots.all)
+        try requireFile(resolved.url)
+        let maxBytes = try p.int("max_bytes") ?? 100_000_000
+        guard (1...1_000_000_000).contains(maxBytes) else {
+            throw BridgeError.invalid("max_bytes must be between 1 and 1000000000")
+        }
+        let values = try readResourceValues(resolved.url, keys: resourceKeys)
+        guard let size = values.fileSize else {
+            throw BridgeError("source_unavailable", "iCloud Drive could not determine this file's size")
+        }
+        guard size <= maxBytes else {
+            throw BridgeError("content_unavailable", "the file exceeds the maximum download link size")
+        }
+        try ensureDownloaded(resolved.url)
+        return [
+            "path": resolved.url.path,
+            "name": resolved.url.lastPathComponent,
+            "size_bytes": size,
+            "mime_type": UTType(filenameExtension: resolved.url.pathExtension)?.preferredMIMEType ?? "application/octet-stream",
+        ]
+    }
+
     static func itemID(root: URL, relativePath: String) throws -> String {
         guard !relativePath.hasPrefix("/"),
               !relativePath.split(separator: "/", omittingEmptySubsequences: false).contains(".."),
@@ -204,42 +236,153 @@ public enum ICloudDriveOps {
             .replacingOccurrences(of: "=", with: "")
     }
 
-    private struct ResolvedItem {
+    struct ResolvedItem {
         var root: URL
         var relativePath: String
         var url: URL
     }
 
-    private final class ErrorBox {
+    final class ErrorBox {
         var error: Error?
     }
 
-    private static func approvedRoots(_ p: Params) throws -> [ResolvedItem] {
-        let paths = try p.strings("allowed_roots")
-        guard !paths.isEmpty else {
-            throw BridgeError("source_unavailable", "No iCloud Drive folders are approved in Settings")
-        }
-        guard paths.count <= 32 else { throw BridgeError.invalid("too many approved iCloud Drive folders") }
-        var roots: [ResolvedItem] = []
-        var seen = Set<String>()
-        for path in paths {
-            guard path.hasPrefix("/") else { throw BridgeError.invalid("approved folder must be an absolute path") }
-            let root = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
-            guard root.path != "/", !seen.contains(root.path) else { continue }
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-                throw BridgeError("source_unavailable", "An approved iCloud Drive folder is no longer available")
-            }
-            roots.append(ResolvedItem(root: root, relativePath: "", url: root))
-            seen.insert(root.path)
-        }
-        guard !roots.isEmpty else {
-            throw BridgeError("source_unavailable", "No iCloud Drive folders are approved in Settings")
-        }
-        return roots
+    struct Roots {
+        /// Folders selected for the client, shown at the top level.
+        var selected: [ResolvedItem]
+        /// App folders Finder shows inside iCloud Drive; included when the whole iCloud Drive is selected.
+        var appFolders: [ResolvedItem]
+        var cloudDocs: URL?
+        var all: [ResolvedItem] { selected + appFolders }
     }
 
-    private static func resolve(_ id: String, in roots: [ResolvedItem]) throws -> ResolvedItem {
+    /// Reports whether a folder is iCloud Drive, a folder inside it, or an app folder Finder shows in iCloud Drive.
+    public static func isICloudDriveFolder(_ url: URL) -> Bool {
+        let folder = url.resolvingSymlinksInPath().standardizedFileURL
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+            && isInsideICloudDrive(folder)
+    }
+
+    /// The iCloud Drive folder Finder shows in its sidebar.
+    public static var iCloudDriveURL: URL {
+        mobileDocumentsURL().appendingPathComponent(cloudDocsContainer, isDirectory: true)
+    }
+
+    /// A Finder-style label such as "iCloud Drive › Work" or "Pages › Drafts".
+    public static func displayPath(_ path: String) -> String {
+        let base = mobileDocumentsURL()
+        let folder = URL(fileURLWithPath: path).standardizedFileURL
+        guard folder.path.hasPrefix(base.path + "/") else { return path }
+        let components = folder.path.dropFirst(base.path.count + 1).split(separator: "/").map(String.init)
+        guard let container = components.first else { return path }
+        if container == cloudDocsContainer {
+            return (["iCloud Drive"] + components.dropFirst()).joined(separator: " › ")
+        }
+        guard components.count >= 2, components[1] == "Documents" else { return path }
+        let app = displayName(ofRoot: base.appendingPathComponent(container).appendingPathComponent("Documents"))
+        return ([app] + components.dropFirst(2)).joined(separator: " › ")
+    }
+
+    static func mobileDocumentsURL() -> URL {
+        let base = mobileDocumentsOverride
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents", isDirectory: true)
+        return base.resolvingSymlinksInPath().standardizedFileURL
+    }
+
+    static func isInsideICloudDrive(_ folder: URL) -> Bool {
+        let base = mobileDocumentsURL()
+        guard folder.path.hasPrefix(base.path + "/") else { return false }
+        let components = folder.path.dropFirst(base.path.count + 1).split(separator: "/").map(String.init)
+        guard let container = components.first, !components.contains(where: { $0.hasPrefix(".") }) else { return false }
+        if container == cloudDocsContainer { return true }
+        guard components.count >= 2, components[1] == "Documents" else { return false }
+        return isVisibleContainer(base.appendingPathComponent(container, isDirectory: true))
+    }
+
+    static func isVisibleContainer(_ container: URL) -> Bool {
+        guard let values = try? container.resourceValues(forKeys: [.isHiddenKey, .isSymbolicLinkKey, .isDirectoryKey]) else {
+            return false
+        }
+        return values.isHidden != true && values.isSymbolicLink != true && values.isDirectory == true
+    }
+
+    static func visibleAppFolders() -> [ResolvedItem] {
+        let base = mobileDocumentsURL()
+        let containers = (try? FileManager.default.contentsOfDirectory(
+            at: base,
+            includingPropertiesForKeys: [.isHiddenKey, .isSymbolicLinkKey, .isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        return containers
+            .filter { $0.lastPathComponent != cloudDocsContainer && isVisibleContainer($0) }
+            .compactMap { container in
+                let documents = container.appendingPathComponent("Documents", isDirectory: true).standardizedFileURL
+                guard let values = try? documents.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]),
+                      values.isDirectory == true, values.isSymbolicLink != true else { return nil }
+                return ResolvedItem(root: documents, relativePath: "", url: documents)
+            }
+            .sorted { $0.url.path < $1.url.path }
+    }
+
+    static func displayName(ofRoot root: URL) -> String {
+        let base = mobileDocumentsURL()
+        if root.path == base.appendingPathComponent(cloudDocsContainer).path {
+            return "iCloud Drive"
+        }
+        let container = root.deletingLastPathComponent()
+        guard root.lastPathComponent == "Documents",
+              container.deletingLastPathComponent().path == base.path else {
+            return root.lastPathComponent
+        }
+        let raw = container.lastPathComponent
+        if let localized = (try? container.resourceValues(forKeys: [.localizedNameKey]))?.localizedName,
+           !localized.isEmpty, localized != raw {
+            return localized
+        }
+        return raw.split(separator: "~").last.map(String.init) ?? raw
+    }
+
+    static func approvedRoots(_ p: Params) throws -> Roots {
+        let paths = try p.strings("allowed_roots")
+        guard !paths.isEmpty else {
+            throw BridgeError("source_unavailable", "No iCloud Drive folders are selected for this client")
+        }
+        guard paths.count <= 32 else { throw BridgeError.invalid("too many iCloud Drive folders are selected") }
+        var candidates: [URL] = []
+        for path in paths {
+            guard path.hasPrefix("/") else { throw BridgeError.invalid("selected folder must be an absolute path") }
+            let root = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                throw BridgeError("source_unavailable", "A selected iCloud Drive folder is no longer available")
+            }
+            guard isInsideICloudDrive(root) else {
+                throw BridgeError("source_unavailable", "A selected folder is not in iCloud Drive")
+            }
+            candidates.append(root)
+        }
+        let cloudDocs = mobileDocumentsURL().appendingPathComponent(cloudDocsContainer, isDirectory: true).standardizedFileURL
+        let wholeDrive = candidates.contains { $0.path == cloudDocs.path }
+        let appFolders = wholeDrive ? visibleAppFolders() : []
+        var selected: [ResolvedItem] = []
+        var seen = Set<String>()
+        for root in candidates where !seen.contains(root.path) {
+            seen.insert(root.path)
+            let nested = candidates.contains { $0.path != root.path && contains(root, in: $0) }
+                || appFolders.contains { contains(root, in: $0.root) }
+            if !nested {
+                selected.append(ResolvedItem(root: root, relativePath: "", url: root))
+            }
+        }
+        return Roots(
+            selected: selected,
+            appFolders: appFolders,
+            cloudDocs: wholeDrive ? cloudDocs : nil
+        )
+    }
+
+    static func resolve(_ id: String, in roots: [ResolvedItem]) throws -> ResolvedItem {
         guard id.count <= 4096,
               let data: Data = {
                   var encoded = id.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -267,7 +410,7 @@ public enum ICloudDriveOps {
         return safe
     }
 
-    private static func safeItem(_ url: URL, root: URL) -> ResolvedItem? {
+    static func safeItem(_ url: URL, root: URL) -> ResolvedItem? {
         let standardized = url.standardizedFileURL
         guard contains(standardized, in: root) else { return nil }
         let resolved = standardized.resolvingSymlinksInPath().standardizedFileURL
@@ -283,15 +426,15 @@ public enum ICloudDriveOps {
         return ResolvedItem(root: root, relativePath: relative, url: resolved)
     }
 
-    private static func contains(_ url: URL, in root: URL) -> Bool {
+    static func contains(_ url: URL, in root: URL) -> Bool {
         url.path == root.path || url.path.hasPrefix(root.path + "/")
     }
 
-    private static func rootID(_ root: URL) -> String {
+    static func rootID(_ root: URL) -> String {
         SHA256.hash(data: Data(root.path.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func children(of folder: ResolvedItem) throws -> [[String: Any]] {
+    static func children(of folder: ResolvedItem, roots: Roots) throws -> [[String: Any]] {
         let urls: [URL]
         do {
             urls = try FileManager.default.contentsOfDirectory(
@@ -307,6 +450,11 @@ public enum ICloudDriveOps {
             guard let safe = safeItem(url, root: folder.root) else { continue }
             items.append(try item(root: safe.root, relativePath: safe.relativePath, url: safe.url))
         }
+        if folder.relativePath.isEmpty, folder.root.path == roots.cloudDocs?.path {
+            for app in roots.appFolders {
+                items.append(try item(root: app.root, relativePath: "", url: app.url))
+            }
+        }
         return items.sorted {
                 let comparison = ($0["name"] as? String ?? "").localizedStandardCompare($1["name"] as? String ?? "")
                 if comparison != .orderedSame { return comparison == .orderedAscending }
@@ -314,7 +462,7 @@ public enum ICloudDriveOps {
             }
     }
 
-    private static func item(root: URL, relativePath: String, url: URL) throws -> [String: Any] {
+    static func item(root: URL, relativePath: String, url: URL) throws -> [String: Any] {
         let values = try readResourceValues(url, keys: resourceKeys)
         let downloadStatus: String
         if values.isUbiquitousItem != true {
@@ -332,7 +480,7 @@ public enum ICloudDriveOps {
         }
         return [
             "item_id": try itemID(root: root, relativePath: relativePath),
-            "name": url.lastPathComponent,
+            "name": relativePath.isEmpty ? displayName(ofRoot: root) : url.lastPathComponent,
             "is_directory": values.isDirectory == true,
             "size_bytes": values.fileSize ?? 0,
             "created": ISO.optional(values.creationDate).map { $0 as Any } ?? NSNull(),
@@ -342,21 +490,21 @@ public enum ICloudDriveOps {
         ]
     }
 
-    private static func requireDirectory(_ url: URL) throws {
+    static func requireDirectory(_ url: URL) throws {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw BridgeError("not_found", "iCloud Drive folder was not found")
         }
     }
 
-    private static func requireFile(_ url: URL) throws {
+    static func requireFile(_ url: URL) throws {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
             throw BridgeError("not_found", "iCloud Drive file was not found")
         }
     }
 
-    private static func ensureDownloaded(_ url: URL) throws {
+    static func ensureDownloaded(_ url: URL) throws {
         let values = try readResourceValues(url, keys: resourceKeys)
         guard values.isUbiquitousItem == true else { return }
         if values.ubiquitousItemDownloadingStatus == .notDownloaded {
@@ -372,7 +520,7 @@ public enum ICloudDriveOps {
         }
     }
 
-    private static func coordinatedRead<T>(_ url: URL, read: (URL) throws -> T) throws -> T {
+    static func coordinatedRead<T>(_ url: URL, read: (URL) throws -> T) throws -> T {
         let coordinator = NSFileCoordinator(filePresenter: nil)
         var coordinationError: NSError?
         var result: Result<T, Error>?
@@ -392,7 +540,7 @@ public enum ICloudDriveOps {
         return try result.get()
     }
 
-    private static func readResourceValues(_ url: URL, keys: Set<URLResourceKey>) throws -> URLResourceValues {
+    static func readResourceValues(_ url: URL, keys: Set<URLResourceKey>) throws -> URLResourceValues {
         do {
             return try url.resourceValues(forKeys: keys)
         } catch {

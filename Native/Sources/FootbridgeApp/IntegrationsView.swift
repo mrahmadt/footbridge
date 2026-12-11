@@ -18,7 +18,6 @@ struct IntegrationsSettings: View {
             }
 
             AttachmentFoldersSection(model: model)
-            ICloudDriveFoldersSection(model: model)
         }
         .formStyle(.grouped)
         .navigationTitle("Integrations")
@@ -65,6 +64,10 @@ private struct IntegrationRow: View {
                     .font(.callout)
                     .foregroundStyle(integration == .shortcuts ? Palette.oxideOrange : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 38)
+            }
+            if integration == .weather {
+                WeatherShortcutStatus()
                     .padding(.leading, 38)
             }
             if enabled, !missing.isEmpty {
@@ -149,66 +152,6 @@ private struct AttachmentFoldersSection: View {
         panel.message = "Choose a folder that clients may attach files from."
         if panel.runModal() == .OK, let url = panel.url {
             model.addAttachmentFolder(url)
-        }
-    }
-}
-
-private struct ICloudDriveFoldersSection: View {
-    @ObservedObject var model: AppModel
-
-    var body: some View {
-        let folders = model.settings?.icloudDriveFolders ?? []
-        Section {
-            if folders.isEmpty {
-                Text("No approved folders. iCloud Drive tools return no files until you add one.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(folders, id: \.self) { path in
-                HStack {
-                    Image(systemName: "folder")
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text(path)
-                        .font(.system(.body, design: .monospaced))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                    Spacer()
-                    Button {
-                        model.removeICloudDriveFolder(path)
-                    } label: {
-                        Label("Remove", systemImage: "minus.circle")
-                            .labelStyle(.iconOnly)
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Revoke iCloud Drive access to this folder")
-                    .accessibilityLabel("Remove \(path)")
-                    .disabled(model.isMutating)
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Add iCloud Drive Folder…") {
-                    chooseFolder()
-                }
-                .disabled(model.isMutating || folders.count >= 32)
-            }
-        } header: {
-            Text("iCloud Drive folders")
-        } footer: {
-            Text("Choose folders in iCloud Drive to make them available to clients granted this integration. Clients cannot access other folders. Cloud-only files start downloading when requested.")
-        }
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Allow Folder"
-        panel.message = "Choose a folder in iCloud Drive that clients may browse and read."
-        if panel.runModal() == .OK, let url = panel.url {
-            model.addICloudDriveFolder(url)
         }
     }
 }

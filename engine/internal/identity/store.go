@@ -31,10 +31,11 @@ const (
 	ICloudDrive Integration = "icloud_drive"
 	Maps        Integration = "maps"
 	Location    Integration = "location"
+	Weather     Integration = "weather"
 )
 
 // AllIntegrations lists every integration in display order.
-var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location}
+var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location, Weather}
 
 type InteractiveUIPreference string
 
@@ -79,6 +80,12 @@ type Client struct {
 	InteractiveUI     InteractiveUIPreference `json:"interactive_ui"`
 	LowContext        bool                    `json:"low_context"`
 	Generation        int64                   `json:"generation"`
+	// ICloudDriveFolders are the folders this client may read through the
+	// iCloud Drive integration. Empty means none.
+	ICloudDriveFolders []string `json:"icloud_drive_folders,omitempty"`
+	// ICloudDriveWrite lets this client create, rename, move, copy, and trash
+	// files and folders inside its iCloud Drive folders. Off by default.
+	ICloudDriveWrite bool `json:"icloud_drive_write,omitempty"`
 	// LocationPrecision is precise unless the owner chose approximate.
 	LocationPrecision LocationPrecision `json:"location_precision,omitempty"`
 }
@@ -91,6 +98,9 @@ func (c Client) EffectiveLocationPrecision() LocationPrecision {
 	}
 	return LocationPrecise
 }
+
+// MaxICloudDriveFolders bounds the folders selected for one client.
+const MaxICloudDriveFolders = 32
 
 type Principal struct {
 	ClientID   string
@@ -552,6 +562,48 @@ func (s *Store) SetLocationPrecision(clientID string, precision LocationPrecisio
 	})
 }
 
+// SetICloudDriveFolders replaces the folders a client may read through the
+// iCloud Drive integration. Callers canonicalize paths first.
+func (s *Store) SetICloudDriveFolders(clientID string, folders []string) error {
+	if err := validateICloudDriveFolders(folders); err != nil {
+		return err
+	}
+	return s.update(func(state *persistedState) error {
+		record, ok := state.Clients[clientID]
+		if !ok {
+			return ErrClientNotFound
+		}
+		record.ICloudDriveFolders = append([]string(nil), folders...)
+		state.Clients[clientID] = record
+		return nil
+	})
+}
+
+// SetICloudDriveWrite turns file changes in a client's iCloud Drive folders on or off.
+func (s *Store) SetICloudDriveWrite(clientID string, enabled bool) error {
+	return s.update(func(state *persistedState) error {
+		record, ok := state.Clients[clientID]
+		if !ok {
+			return ErrClientNotFound
+		}
+		record.ICloudDriveWrite = enabled
+		state.Clients[clientID] = record
+		return nil
+	})
+}
+
+func validateICloudDriveFolders(folders []string) error {
+	if len(folders) > MaxICloudDriveFolders {
+		return fmt.Errorf("at most %d iCloud Drive folders are allowed", MaxICloudDriveFolders)
+	}
+	for _, folder := range folders {
+		if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder || folder == "/" {
+			return fmt.Errorf("iCloud Drive folder %q must be a clean absolute path other than /", folder)
+		}
+	}
+	return nil
+}
+
 func (s *Store) RenameClient(clientID, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 80 {
@@ -713,6 +765,9 @@ func validateState(state persistedState) error {
 		default:
 			return errors.New("client store contains an invalid interactive UI preference")
 		}
+		if err := validateICloudDriveFolders(record.ICloudDriveFolders); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -735,6 +790,7 @@ func cloneClient(client Client) Client {
 	for integration, enabled := range client.IntegrationGrants {
 		copy.IntegrationGrants[integration] = enabled
 	}
+	copy.ICloudDriveFolders = append([]string(nil), client.ICloudDriveFolders...)
 	return copy
 }
 

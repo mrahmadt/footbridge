@@ -182,8 +182,11 @@ func TestRegisteredToolInventory(t *testing.T) {
 		identity.Notes:     {"notes_delete_note", "notes_get_attachment", "notes_list_accounts", "notes_list_folders", "notes_open_note", "notes_read_note", "notes_restore_note", "notes_search_notes", "notes_write_note"},
 		identity.Contacts:  {"contacts_create", "contacts_get_all", "contacts_search", "contacts_update"},
 		identity.ICloudDrive: {
-			"icloud_drive_download_file", "icloud_drive_get_metadata", "icloud_drive_list_items",
-			"icloud_drive_read_file", "icloud_drive_search_files",
+			"icloud_drive_copy_item", "icloud_drive_create_file", "icloud_drive_create_folder",
+			"icloud_drive_download_file", "icloud_drive_get_download_link", "icloud_drive_get_metadata",
+			"icloud_drive_get_upload_link", "icloud_drive_list_items", "icloud_drive_move_item",
+			"icloud_drive_read_file", "icloud_drive_rename_item", "icloud_drive_search_files",
+			"icloud_drive_trash_item", "icloud_drive_upload_file",
 		},
 		identity.Shortcuts: {"shortcuts_get", "shortcuts_list", "shortcuts_run"},
 		identity.Maps: {
@@ -191,6 +194,7 @@ func TestRegisteredToolInventory(t *testing.T) {
 			"maps_get_travel_time", "maps_search_places",
 		},
 		identity.Location: {"location_get_current"},
+		identity.Weather:  {"weather_get_current", "weather_get_forecast"},
 	}
 	got := map[identity.Integration][]string{}
 	for _, tool := range registry.All() {
@@ -211,8 +215,8 @@ func TestRegisteredToolInventory(t *testing.T) {
 		}
 		total += len(names)
 	}
-	if len(registry.All()) != total || total != 62 {
-		t.Fatalf("registered %d tools, want 62", len(registry.All()))
+	if len(registry.All()) != total || total != 73 {
+		t.Fatalf("registered %d tools, want 73", len(registry.All()))
 	}
 	for _, name := range []string{"messages_send_messages", "mail_compose_message", "mail_reply_message", "mail_forward_message", "shortcuts_run"} {
 		tool, _ := registry.Lookup(name)
@@ -222,26 +226,39 @@ func TestRegisteredToolInventory(t *testing.T) {
 	}
 }
 
-func TestICloudDriveToolsUseConfiguredFoldersAndRequireGrant(t *testing.T) {
-	h := newHarness(t, func(d *Deps) {
-		d.ICloudDriveFolders = func() []string { return []string{"/approved/drive"} }
-	})
+func TestICloudDriveToolsUseEachClientsFoldersAndRequireGrant(t *testing.T) {
+	h := newHarness(t, nil)
+	if err := h.store.SetICloudDriveFolders(h.clientID, []string{"/drive/work"}); err != nil {
+		t.Fatal(err)
+	}
+	otherID, other := h.addClient(t, "Other", identity.ICloudDrive)
+	if err := h.store.SetICloudDriveFolders(otherID, []string{"/drive/personal"}); err != nil {
+		t.Fatal(err)
+	}
+
 	out, err := h.run(t, "icloud_drive_search_files", map[string]any{"query": "report"})
 	mustOK(t, out, err)
 	call := h.bridge.last(t)
 	if call.op != "icloud_drive.search" || call.params["query"] != "report" {
 		t.Fatalf("native call = %#v", call)
 	}
-	roots, ok := call.params["allowed_roots"].([]any)
-	if !ok || len(roots) != 1 || roots[0] != "/approved/drive" {
-		t.Fatalf("allowed_roots = %#v", call.params["allowed_roots"])
+	if roots, ok := call.params["allowed_roots"].([]any); !ok || len(roots) != 1 || roots[0] != "/drive/work" {
+		t.Fatalf("primary allowed_roots = %#v", call.params["allowed_roots"])
+	}
+	out, err = h.runAs(t, other, "icloud_drive_list_items", map[string]any{})
+	mustOK(t, out, err)
+	if roots, ok := h.bridge.last(t).params["allowed_roots"].([]any); !ok || len(roots) != 1 || roots[0] != "/drive/personal" {
+		t.Fatalf("other allowed_roots = %#v", h.bridge.last(t).params["allowed_roots"])
 	}
 
+	_, noFolders := h.addClient(t, "No folders", identity.ICloudDrive)
+	_, err = h.runAs(t, noFolders, "icloud_drive_list_items", map[string]any{})
+	wantCode(t, err, tools.CodeSourceUnavailable)
 	_, mailOnly := h.addClient(t, "Mail only", identity.Mail)
 	_, err = h.runAs(t, mailOnly, "icloud_drive_list_items", map[string]any{})
 	wantCode(t, err, tools.CodeIntegrationDenied)
-	if h.bridge.count() != 1 {
-		t.Fatal("an ungranted client reached the native bridge")
+	if h.bridge.count() != 2 {
+		t.Fatalf("a client without folders or without the grant reached the native bridge: %d calls", h.bridge.count())
 	}
 }
 
@@ -253,6 +270,10 @@ func TestDeniedIntegrationNeverReachesBridge(t *testing.T) {
 	_, err = h.runAs(t, mailOnly, "contacts_search", map[string]any{"query": "Ann"})
 	wantCode(t, err, tools.CodeIntegrationDenied)
 	_, err = h.runAs(t, mailOnly, "contacts_create", map[string]any{"given_name": "Test"})
+	wantCode(t, err, tools.CodeIntegrationDenied)
+	_, err = h.runAs(t, mailOnly, "notes_read_note", map[string]any{"note_id": "n1", "format": "markdown"})
+	wantCode(t, err, tools.CodeIntegrationDenied)
+	_, err = h.runAs(t, mailOnly, "notes_write_note", map[string]any{"title": "Plan", "content": "# Plan"})
 	wantCode(t, err, tools.CodeIntegrationDenied)
 	if h.bridge.count() != 0 {
 		t.Fatalf("a denied call reached the native bridge %d time(s)", h.bridge.count())
@@ -515,7 +536,10 @@ func TestNoteFormatting(t *testing.T) {
 			t.Errorf("sanitizer kept %q: %s", banned, unsafe)
 		}
 	}
-	md := htmlToMarkdown(`<div><h1>Title</h1></div><div><b>Bold</b> and <i>it</i></div><ul><li>one</li><li>two</li></ul><div><a href="https://example.com">site</a></div>`)
+	md, err := formatNoteBody(`<div><h1>Title</h1></div><div><b>Bold</b> and <i>it</i></div><ul><li>one</li><li>two</li></ul><div><a href="https://example.com">site</a></div>`, "markdown", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"# Title", "**Bold**", "*it*", "- one", "- two", "[site](https://example.com)"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
@@ -541,6 +565,77 @@ func TestShapeNote(t *testing.T) {
 	var structured *tools.Error
 	if !errors.As(err, &structured) || structured.Code != tools.CodeUnsupportedSchema {
 		t.Fatalf("unexpected note shape error = %v", err)
+	}
+}
+
+func TestNoteTitleAndLinkRoundTrip(t *testing.T) {
+	const title = "Build [guide]"
+	const url = "https://example.test/guide)?v=2&lang=en"
+	source := `<div><div><a href="https://example.test/home">Build [guide]</a></div>` +
+		`<h2>Install</h2><h3>Mac</h3><div><a href="` + url + `"><strong>Read</strong> ] here</a></div></div>`
+	raw := mustJSON(map[string]string{"title": title, "body_html": source})
+	for _, format := range []string{"markdown", "html"} {
+		t.Run(format, func(t *testing.T) {
+			out, err := shapeNote(raw, format, 1000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var note struct{ Content string }
+			if err := json.Unmarshal(out["note"], &note); err != nil {
+				t.Fatal(err)
+			}
+			if format == "markdown" && (!strings.HasPrefix(note.Content, "# ") || !strings.Contains(note.Content, "\n## Install\n") || !strings.Contains(note.Content, "\n### Mac\n")) {
+				t.Errorf("missing heading hierarchy: %s", note.Content)
+			}
+			if format == "html" && !strings.Contains(note.Content, `<h1><a `) {
+				t.Errorf("missing linked title: %s", note.Content)
+			}
+			body, err := noteHTML(note.Content, format, title)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{`<h1><a href="https://example.test/home"`, `>Build [guide]</a></h1>`, "<h2>Install</h2>", "<h3>Mac</h3>",
+				`href="https://example.test/guide)?v=2&amp;lang=en"`, `><strong>Read</strong> ] here</a>`} {
+				if !strings.Contains(body, want) {
+					t.Errorf("round trip lost %q: %s", want, body)
+				}
+			}
+			if strings.Count(body, title) != 1 {
+				t.Errorf("title repeated: %s", body)
+			}
+		})
+	}
+}
+
+func TestNoteTitleOnlyReusesMatchingFirstLine(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{`<h2>Plan</h2>`, `<h2>Plan</h2>`},
+		{`<h2>Tasks</h2><p>Plan</p>`, `<h1>Plan</h1><h2>Tasks</h2><p>Plan</p>`},
+		{`<div>Plan<br>details</div>`, `<h1>Plan</h1><div>Plan<br/>details</div>`},
+	} {
+		got, err := noteHTML(tc.input, "html", "Plan")
+		if err != nil || got != tc.want {
+			t.Errorf("noteHTML(%q) = %q, %v; want %q", tc.input, got, err, tc.want)
+		}
+	}
+}
+
+func TestMarkdownNoteLinkPolicy(t *testing.T) {
+	raw := mustJSON(map[string]string{"body_html": `<h2><a href="file:///not-shared">Local</a></h2><a href="tel:123">tel:123</a>`})
+	out, err := shapeNote(raw, "markdown", 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var note struct{ Content string }
+	if err := json.Unmarshal(out["note"], &note); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(note.Content, "## Local\n") || strings.Contains(note.Content, "file:") {
+		t.Errorf("unsupported link should be text: %s", note.Content)
+	}
+	body, err := noteHTML(note.Content, "markdown", "")
+	if err != nil || !strings.Contains(body, `href="tel:123"`) {
+		t.Errorf("telephone link lost: %s (%v)", body, err)
 	}
 }
 

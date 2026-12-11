@@ -1,6 +1,6 @@
 # Integrations and tools
 
-Footbridge provides 62 tools across ten integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client. The five iCloud Drive tools are new and have not yet been verified against a live iCloud Drive account. The six Maps and Location tools are newer still; each was checked once on one Mac (macOS 26.5.2) through the installed app.
+Footbridge provides 73 tools across eleven integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client. The fourteen iCloud Drive tools are new. Against a live iCloud Drive, the read tools (listing, name search, text and PDF reads, a download link) and the change tools (create, upload, upload link, rename, move, copy, move to Trash) have each been checked once on one Mac. The six Maps and Location tools are newer still; each was checked once on one Mac (macOS 26.5.2) through the installed app. The two Weather tools were checked the same way, through the native bridge and the engine's tool executor; no MCP client has called them yet.
 
 Each tool's full input schema, including every parameter's description and limits, is published through MCP `tools/list` (or `footbridge_discover` in low-context mode). This page describes behavior; the schemas are the reference for parameters.
 
@@ -135,6 +135,7 @@ Requires **Automation** for Notes.
 | `notes_open_note` | | | Shows a note in Notes on the Mac |
 
 - **Formats.** `notes_write_note` accepts Markdown, HTML, or plain text. Content is sanitized: scripts and images are removed.
+- **Titles, headings, and links.** Read with `format: "markdown"` or `"html"` to keep heading levels and labeled links (`https`, `http`, `mailto`, `tel`). Other link destinations are dropped, leaving their labels. When the first paragraph matches the note title, rich reads return it as a title heading. On write, a matching first paragraph or heading is reused: sending `title: "Trip"` with `# Trip` and `## Hotels` creates one title, not two. Plain-text reads still return just the text.
 - **Safe rewriting.** Notes with attachments or locks can't be rewritten, so attachments aren't lost and locks aren't bypassed. Pass the `modified` value from `notes_read_note` as `expected_modified` to refuse the write if the note changed since you read it.
 - **Locked notes** are listed, but their content and snippets are never returned.
 - **Deleting** moves the note to Recently Deleted, where Notes keeps it for about 30 days. It never deletes permanently.
@@ -167,17 +168,39 @@ Requires **Automation** for Shortcuts Events. Shortcuts run through the `shortcu
 
 ## iCloud Drive
 
-No separate macOS privacy permission is required. In **Settings › Integrations › iCloud Drive folders**, use the system folder picker to approve folders managed by iCloud Drive. The app rejects folders that macOS does not identify as iCloud-synced. At most 32 folders may be approved; removing a folder revokes access to it. Approved folders are a global owner setting, so every client granted iCloud Drive can access all of them. Clients cannot access other folders through these tools.
+No separate macOS privacy permission is required. Folders are chosen per client: when iCloud Drive is allowed for a client (in **New Client** or the client's detail in **Settings › Clients**), use **iCloud Drive folders › Add Folder…** to pick iCloud Drive itself or any folder inside it. A client can use only its own folders; another client's selection never applies to it. Choosing iCloud Drive itself shares everything Finder shows there, including app folders such as Pages, Numbers, and Obsidian; app data that Finder hides is never included. Folders outside iCloud Drive and `~/Library/Mobile Documents` itself are refused. At most 32 folders per client; removing a folder revokes access on the client's next request. A client with iCloud Drive allowed but no folders gets `source_unavailable`.
+
+Changes are a separate per-client switch, **Allow changes**, in the same section. It is off by default and for every existing client, so a client can read and search but not change anything until you turn it on. Turning it off applies on the client's next request, including to upload links it already holds.
 
 | Tool | Changes data | What it does |
 |---|---|---|
-| `icloud_drive_list_items` | | Lists the approved folders or the direct children of an `item_id` |
+| `icloud_drive_list_items` | | Lists the client's selected folders or the direct children of an `item_id` |
 | `icloud_drive_search_files` | | Searches file and folder names case-insensitively and recursively; it does not search contents |
 | `icloud_drive_get_metadata` | | Returns item name, directory flag, size, dates, iCloud status, and download status |
 | `icloud_drive_read_file` | | Reads UTF-8 text or extracts text from PDFs; HTML and other unsupported formats are refused |
 | `icloud_drive_download_file` | | Returns a file as base64, up to 1 MB |
+| `icloud_drive_get_download_link` | | Returns a private link that downloads one file up to 100 MB |
+| `icloud_drive_create_folder` | Yes | Creates a folder inside a folder |
+| `icloud_drive_create_file` | Yes | Creates a UTF-8 text file, up to 1 MB |
+| `icloud_drive_upload_file` | Yes | Creates a file from base64 content, up to 1 MB |
+| `icloud_drive_get_upload_link` | Yes | Returns a private link that accepts one `PUT` of a file up to 100 MB |
+| `icloud_drive_rename_item` | Yes | Renames a file or folder |
+| `icloud_drive_move_item` | Yes | Moves a file or folder into another folder |
+| `icloud_drive_copy_item` | Yes | Copies a file or folder, including everything inside it |
+| `icloud_drive_trash_item` | Yes | Moves a file or folder to the Trash |
 
-List and search results use bounded `limit`/`offset` paging. Recursive search scans at most 10,000 entries and reports `scan_limited` when it stops early. Text reads default to 100,000 characters and allow up to 500,000; source files are limited to 8 MiB. If an iCloud-only file is not downloaded, a read/download request starts its download and returns `content_unavailable`; retry after sync completes. These tools do not create, edit, move, delete, share, or retrieve file revisions.
+List and search results use bounded `limit`/`offset` paging. Recursive search scans at most 10,000 entries and reports `scan_limited` when it stops early; a whole iCloud Drive with more items than that is only partly searched. Text reads default to 100,000 characters and allow up to 500,000; source files are limited to 8 MiB. If an iCloud-only file is not downloaded, a read/download request starts its download and returns `content_unavailable`; retry after sync completes. The tools never edit the contents of an existing file, share items, or retrieve file revisions.
+
+Download links are for files too large to return inline. The file is not read into the AI conversation; the client (for example an agent with an HTTP tool, or the user in a browser) fetches the URL directly. A link works for one `GET`, expires after 10 minutes, and works only through the Footbridge address (local, private network, or remote) the client used to request it. When the link is used, Footbridge checks again that the client is active, still allowed iCloud Drive, and still has the file's folder selected. Links are kept in memory only, so restarting Footbridge invalidates them; a transfer must finish within the server's 10-minute write timeout. Unused, expired, or reused links return HTTP 401, which counts toward the failed-attempt limit on network listeners.
+
+Changes follow these rules:
+
+- **Nothing is overwritten.** If the name is taken, the change fails with `conflict`, or with `on_conflict: "keep_both"` the new item is numbered like Finder (`report 2.pdf`). Copying defaults to `keep_both`. A case-only rename is allowed.
+- **Delete means Trash.** `icloud_drive_trash_item` moves the item to the Trash, where you can recover it. There is no permanent delete and no way to empty the Trash. Whether Finder offers Put Back for an item moved this way has not been verified.
+- **Protected items.** A folder you selected for the client, and an app folder such as Pages inside a whole-drive selection, cannot be renamed, moved, copied, or trashed. A package (a `.pages` or `.app` bundle, for example) can be changed as one item but not opened up. A folder can't be moved or copied into itself.
+- **Names.** Names must be 1 to 255 bytes, with no `/` or `:`, no control characters, no leading or trailing space, and no leading `.`.
+- **Copies** are limited to 2 GB and 5,000 items, and a copy of a file that isn't downloaded yet starts the download and returns `content_unavailable`.
+- **Upload links** are for files too large to send inline. The client sends the file with one HTTP `PUT` to the link within 10 minutes, on the same Footbridge address it requested the link from. Footbridge checks the destination when it issues the link and again when the file arrives, accepts up to 100 MB, and handles at most two uploads at once (a third gets HTTP 503 with `Retry-After`). The upload is staged in a private folder inside Footbridge's support directory and moved into iCloud Drive; if it fails, the staged file is deleted. A used, expired, or unknown link returns HTTP 401. Links are kept in memory only, so restarting Footbridge invalidates them.
 
 ## Maps
 
@@ -209,3 +232,22 @@ Each client gets **Precise** location by default. To give a client only the area
 | `location_get_current` | | Returns this Mac's current latitude and longitude, accuracy in meters, the precision the client is set to, altitude when known and precise, and when the location was measured |
 
 A Mac usually finds its position from nearby Wi-Fi networks, so accuracy is often tens to hundreds of meters, and the tool returns `service_unavailable` when the Mac can't determine it, for example with Wi-Fi off. A request that gets no fix in 20 seconds returns `timeout`. Use `maps_get_address` to turn the result into an address; that call needs the Maps integration, which is granted separately.
+
+## Weather
+
+No macOS privacy permission is required, but Weather needs the **Footbridge Weather** shortcut. In **Settings › Integrations**, the Weather row shows whether the shortcut is in your Shortcuts library; **Add Shortcut…** creates it, signs it on this Mac, and opens it in Shortcuts, where you click **Add Shortcut**. Until then, the tools return `source_unavailable`. Don't rename or edit the shortcut. If more than one shortcut is named Footbridge Weather, the tools return `ambiguous_identifier` until you delete the extra ones.
+
+The shortcut uses the Shortcuts app's own weather actions, so each Mac fetches its own weather from Apple, and Footbridge doesn't use a weather service account or API key. Footbridge runs the shortcut with the `shortcuts` command built into macOS. The city, state, and country a client sends go to Apple to find the place and its weather. Weather doesn't use the Mac's location and doesn't need the Location grant.
+
+After you add the shortcut, Footbridge automatically runs current, daily, and hourly weather once for Cupertino, California. Shortcuts may ask you to allow each action; choose **Always Allow** to save that action's approval. These sample place details are sent to Apple. The Weather row shows setup progress and lets you retry if a run fails.
+
+| Tool | Changes data | What it does |
+|---|---|---|
+| `weather_get_current` | | Returns the current condition, temperature, feels-like temperature, the day's high and low, humidity, dew point, pressure, visibility, wind, UV index, chance and amount of precipitation, sunrise, sunset, and air quality when Apple provides them |
+| `weather_get_forecast` | | Returns a daily forecast (about 10 days) or an hourly forecast (about 25 hours from the current hour), optionally limited to the first `limit` periods |
+
+- **Place.** `city` and `country` are required and `state` is optional. Apple looks up the place from these fields, and every result's `location.matched_address` shows the address it matched so the caller can check it. Without a country, Apple tends to match a same-named city in the Mac's own region, so the tools require one. Names in other languages, such as Arabic, work.
+- **Units.** Measurements are text in the units and number format set on the Mac, for example `9°C`, `30.33 inHg`, `4.31 mph`, or `58,174.911 ft`. Humidity and chance of precipitation are returned as whole percentages, wind direction in degrees, and UV index and air-quality index as numbers. Air-quality scales differ by country.
+- **Times.** Times are ISO 8601 in the Mac's time zone, not the place's. Each daily period has `starts_at`, which is local midnight at the place shown in the Mac's time zone, and `date`, the calendar day at the place.
+- **Fields.** Fields Apple doesn't provide for a period are left out. Daily periods don't include feels-like, pressure, or visibility; hourly periods don't include high, low, sunrise, or sunset.
+- **Errors.** An unknown place returns `not_found`. When Apple's location service limits requests from this Mac, after about five quick lookups, the tools return the retryable `rate_limited`; it clears after about a minute. Other shortcut failures return `shortcut_failed` with the shortcut's message. A run that takes longer than 60 seconds returns `timeout`.

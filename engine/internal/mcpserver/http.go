@@ -30,6 +30,14 @@ type Endpoint struct {
 }
 
 type endpointKey struct{}
+type originKey struct{}
+
+// OriginFrom returns the scheme://host an authenticated MCP request was sent
+// to, after the listener's host check accepted it.
+func OriginFrom(ctx context.Context) (string, bool) {
+	origin, ok := ctx.Value(originKey{}).(string)
+	return origin, ok && origin != ""
+}
 
 // WithEndpoint records the receiving listener in a request context.
 func WithEndpoint(ctx context.Context, endpoint Endpoint) context.Context {
@@ -109,7 +117,11 @@ func authenticate(options HTTPOptions, next http.Handler) http.Handler {
 			unauthorized(w, metadata)
 			return
 		}
-		next.ServeHTTP(w, req.WithContext(WithPrincipal(req.Context(), principal, options.Via)))
+		ctx := WithPrincipal(req.Context(), principal, options.Via)
+		if origin, ok := Origin(req); ok {
+			ctx = context.WithValue(ctx, originKey{}, origin)
+		}
+		next.ServeHTTP(w, req.WithContext(ctx))
 	})
 }
 

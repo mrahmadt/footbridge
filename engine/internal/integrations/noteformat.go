@@ -3,7 +3,9 @@ package integrations
 import (
 	"bytes"
 	"html"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -15,6 +17,8 @@ import (
 
 var markdownRenderer = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.Linkify))
 
+var noteLinkSchemes = []string{"http", "https", "mailto", "tel"}
+
 // notesPolicy allows the formatting Notes stores and drops scripts, styles,
 // images, and every other remotely loaded or active content.
 var notesPolicy = func() *bluemonday.Policy {
@@ -22,7 +26,7 @@ var notesPolicy = func() *bluemonday.Policy {
 	p.AllowElements("div", "p", "br", "h1", "h2", "h3", "h4", "h5", "h6", "b", "strong", "i", "em", "u", "s", "strike", "del",
 		"ul", "ol", "li", "blockquote", "pre", "code", "tt", "span", "table", "thead", "tbody", "tr", "th", "td", "hr", "sup", "sub")
 	p.AllowAttrs("href").OnElements("a")
-	p.AllowURLSchemes("http", "https", "mailto", "tel")
+	p.AllowURLSchemes(noteLinkSchemes...)
 	p.RequireParseableURLs(true)
 	p.RequireNoReferrerOnLinks(true)
 	p.AddTargetBlankToFullyQualifiedLinks(true)
@@ -56,29 +60,86 @@ func noteHTML(content, format, title string) (string, error) {
 		}
 		body = b.String()
 	}
-	if title != "" {
-		body = "<h1>" + html.EscapeString(title) + "</h1>" + body
-	}
-	return SanitizeHTML(body), nil
+	return formatNoteBody(body, "html", title, true)
 }
 
 var blankLines = regexp.MustCompile(`\n{3,}`)
 
-// htmlToMarkdown converts the HTML subset produced by Notes to Markdown.
-func htmlToMarkdown(input string) string {
-	root, err := xhtml.Parse(strings.NewReader(input))
-	if err != nil {
-		return ""
+// Notes normally names a note after its first line, even when its HTML
+// represents that line as a paragraph rather than a heading.
+func formatNoteBody(input, format, title string, prependTitle bool) (string, error) {
+	if format == "html" && title == "" {
+		return SanitizeHTML(input), nil
 	}
-	c := &mdConverter{}
-	c.block(root)
-	out := blankLines.ReplaceAllString(c.out.String(), "\n\n")
-	return strings.TrimSpace(out)
+	body := &xhtml.Node{Type: xhtml.ElementNode, DataAtom: atom.Body, Data: "body"}
+	nodes, err := xhtml.ParseFragment(strings.NewReader(input), body)
+	if err != nil {
+		return "", err
+	}
+	for _, n := range nodes {
+		body.AppendChild(n)
+	}
+	if title != "" && !markNoteTitle(body, title) && prependTitle {
+		h := &xhtml.Node{Type: xhtml.ElementNode, DataAtom: atom.H1, Data: "h1"}
+		h.AppendChild(&xhtml.Node{Type: xhtml.TextNode, Data: title})
+		body.InsertBefore(h, body.FirstChild)
+	}
+	if format == "markdown" {
+		return htmlToMarkdownNode(body), nil
+	}
+	var out strings.Builder
+	for n := range body.ChildNodes() {
+		if err := xhtml.Render(&out, n); err != nil {
+			return "", err
+		}
+	}
+	return SanitizeHTML(out.String()), nil
+}
+
+func markNoteTitle(body *xhtml.Node, title string) bool {
+blocks:
+	for n := body.FirstChild; n != nil; {
+		if n.Type == xhtml.CommentNode || (n.Type == xhtml.TextNode && strings.TrimSpace(n.Data) == "") {
+			n = n.NextSibling
+			continue
+		}
+		switch n.DataAtom {
+		case atom.Div, atom.P, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+		default:
+			return false
+		}
+		// Descend through Notes' wrapping divs, but never turn several
+		// paragraphs into one heading or promote a later matching line.
+		for child := range n.Descendants() {
+			if child.Type != xhtml.ElementNode {
+				continue
+			}
+			switch child.DataAtom {
+			case atom.A, atom.Br, atom.Span, atom.B, atom.Strong, atom.I, atom.Em, atom.Font, atom.U,
+				atom.S, atom.Strike, atom.Del, atom.Sup, atom.Sub, atom.Code, atom.Tt:
+				continue
+			}
+			if n.DataAtom != atom.Div {
+				return false
+			}
+			n = n.FirstChild
+			continue blocks
+		}
+		if strings.TrimSpace(strings.ReplaceAll(textContent(n), "\u00a0", " ")) != title {
+			return false
+		}
+		if n.DataAtom == atom.Div || n.DataAtom == atom.P {
+			n.DataAtom, n.Data = atom.H1, "h1"
+		}
+		return true
+	}
+	return false
 }
 
 type mdConverter struct {
-	out   strings.Builder
-	lists []listState
+	out          strings.Builder
+	lists        []listState
+	escapeInline bool
 }
 
 type listState struct {
@@ -109,7 +170,11 @@ func (c *mdConverter) block(n *xhtml.Node) {
 func (c *mdConverter) node(n *xhtml.Node) {
 	switch n.Type {
 	case xhtml.TextNode:
-		c.out.WriteString(strings.ReplaceAll(n.Data, "\u00a0", " "))
+		text := strings.ReplaceAll(n.Data, "\u00a0", " ")
+		if c.escapeInline {
+			text = markdownInlineEscapes.Replace(text)
+		}
+		c.out.WriteString(text)
 		return
 	case xhtml.ElementNode:
 	default:
@@ -149,9 +214,8 @@ func (c *mdConverter) node(n *xhtml.Node) {
 		c.out.WriteString("\n```")
 		c.blankLine()
 	case atom.A:
-		href := attr(n, "href")
 		text := inlineText(n, c)
-		if href == "" || href == text {
+		if href := markdownLinkDestination(attr(n, "href")); href == "" {
 			c.out.WriteString(text)
 		} else {
 			c.out.WriteString("[" + text + "](" + href + ")")
@@ -204,6 +268,24 @@ func (c *mdConverter) node(n *xhtml.Node) {
 	default:
 		c.block(n)
 	}
+}
+
+var markdownInlineEscapes = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`, "*", `\*`, "_", `\_`,
+	"`", "\\`", "~", `\~`, "#", `\#`, "&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+var markdownURLEscapes = strings.NewReplacer("&", "&amp;", "<", "%3C", ">", "%3E", `\`, "%5C")
+
+func markdownLinkDestination(raw string) string {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || strings.ContainsAny(raw, " \t\r\n") || !slices.Contains(noteLinkSchemes, u.Scheme) {
+		return ""
+	}
+	href := markdownURLEscapes.Replace(u.String())
+	if strings.ContainsAny(href, "()") {
+		return "<" + href + ">"
+	}
+	return href
 }
 
 func (c *mdConverter) wrap(n *xhtml.Node, marker string) {
@@ -259,7 +341,13 @@ func (c *mdConverter) table(n *xhtml.Node) {
 }
 
 func inlineText(n *xhtml.Node, parent *mdConverter) string {
-	sub := &mdConverter{lists: parent.lists}
+	sub := &mdConverter{lists: parent.lists, escapeInline: parent.escapeInline}
+	switch n.DataAtom {
+	case atom.A, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+		sub.escapeInline = true
+	case atom.Code, atom.Tt:
+		sub.escapeInline = false
+	}
 	sub.block(n)
 	return strings.ReplaceAll(sub.out.String(), "\n", " ")
 }

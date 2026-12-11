@@ -337,9 +337,11 @@ func (d *Daemon) registerCoreOps() {
 	})
 	d.RegisterOp("clients.create", func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
-			Name              string                     `json:"name"`
-			Grants            []identity.Integration     `json:"grants"`
-			LocationPrecision identity.LocationPrecision `json:"location_precision"`
+			Name               string                     `json:"name"`
+			Grants             []identity.Integration     `json:"grants"`
+			ICloudDriveFolders []string                   `json:"icloud_drive_folders"`
+			ICloudDriveWrite   bool                       `json:"icloud_drive_write"`
+			LocationPrecision  identity.LocationPrecision `json:"location_precision"`
 		}
 		if err := Decode(raw, &in); err != nil {
 			return nil, err
@@ -348,6 +350,10 @@ func (d *Daemon) registerCoreOps() {
 			if _, err := identity.ParseIntegration(string(grant)); err != nil {
 				return nil, Invalid("unknown integration %q", grant)
 			}
+		}
+		folders, err := canonicalICloudDriveFolders(in.ICloudDriveFolders)
+		if err != nil {
+			return nil, err
 		}
 		if in.LocationPrecision == "" {
 			in.LocationPrecision = identity.LocationPrecise
@@ -361,6 +367,16 @@ func (d *Daemon) registerCoreOps() {
 		}
 		for _, grant := range in.Grants {
 			if err := d.store.SetGrant(client.ID, grant, true); err != nil {
+				return nil, err
+			}
+		}
+		if len(folders) > 0 {
+			if err := d.store.SetICloudDriveFolders(client.ID, folders); err != nil {
+				return nil, err
+			}
+		}
+		if in.ICloudDriveWrite {
+			if err := d.store.SetICloudDriveWrite(client.ID, true); err != nil {
 				return nil, err
 			}
 		}
@@ -438,6 +454,36 @@ func (d *Daemon) registerCoreOps() {
 		}
 		return d.findClient(in.ID)
 	})
+	d.RegisterOp("clients.icloud_drive_write", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID      string `json:"id"`
+			Enabled bool   `json:"enabled"`
+		}
+		if err := Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := d.store.SetICloudDriveWrite(in.ID, in.Enabled); err != nil {
+			return nil, err
+		}
+		return d.findClient(in.ID)
+	})
+	d.RegisterOp("clients.icloud_drive_folders", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID      string   `json:"id"`
+			Folders []string `json:"folders"`
+		}
+		if err := Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		folders, err := canonicalICloudDriveFolders(in.Folders)
+		if err != nil {
+			return nil, err
+		}
+		if err := d.store.SetICloudDriveFolders(in.ID, folders); err != nil {
+			return nil, err
+		}
+		return d.findClient(in.ID)
+	})
 	d.RegisterOp("clients.location_precision", func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
 			ID        string                     `json:"id"`
@@ -489,7 +535,6 @@ func (d *Daemon) registerCoreOps() {
 		var in struct {
 			InteractiveUIDefault *bool          `json:"interactive_ui_default"`
 			AttachmentFolders    *[]string      `json:"attachment_folders"`
-			ICloudDriveFolders   *[]string      `json:"icloud_drive_folders"`
 			LocalPort            *int           `json:"local_port"`
 			Network              *NetworkConfig `json:"network"`
 			Remote               *RemoteConfig  `json:"remote"`
@@ -502,7 +547,7 @@ func (d *Daemon) registerCoreOps() {
 				return nil, err
 			}
 		}
-		if in.AttachmentFolders == nil && in.ICloudDriveFolders == nil && in.LocalPort == nil && in.Network == nil && in.Remote == nil {
+		if in.AttachmentFolders == nil && in.LocalPort == nil && in.Network == nil && in.Remote == nil {
 			return d.settingsView(), nil
 		}
 		updated := d.Config()
@@ -512,13 +557,6 @@ func (d *Daemon) registerCoreOps() {
 				return nil, err
 			}
 			updated.AttachmentFolders = folders
-		}
-		if in.ICloudDriveFolders != nil {
-			folders, err := canonicalFolders(*in.ICloudDriveFolders, "iCloud Drive")
-			if err != nil {
-				return nil, err
-			}
-			updated.ICloudDriveFolders = folders
 		}
 		if in.LocalPort != nil {
 			updated.LocalPort = *in.LocalPort
@@ -636,6 +674,13 @@ func (d *Daemon) rebindLocal(port int) error {
 func networkEqual(a, b NetworkConfig) bool {
 	return a.Enabled == b.Enabled && a.Address == b.Address && a.Port == b.Port && a.TLSMode == b.TLSMode &&
 		a.CertFile == b.CertFile && a.KeyFile == b.KeyFile && slices.Equal(a.Allowlist, b.Allowlist) && slices.Equal(a.Hostnames, b.Hostnames)
+}
+
+func canonicalICloudDriveFolders(folders []string) ([]string, error) {
+	if len(folders) > identity.MaxICloudDriveFolders {
+		return nil, Invalid("at most %d iCloud Drive folders are allowed", identity.MaxICloudDriveFolders)
+	}
+	return canonicalFolders(folders, "iCloud Drive")
 }
 
 func canonicalFolders(folders []string, purpose string) ([]string, error) {

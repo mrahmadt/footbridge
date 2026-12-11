@@ -191,6 +191,19 @@ private struct ClientDetail: View {
                 Text("Changes apply to this client's next request, including connections that are already open.")
             }
 
+            if client.isGranted(.icloud_drive) {
+                ICloudDriveFolderSection(
+                    folders: client.icloudDriveFolders ?? [],
+                    allowChanges: Binding(
+                        get: { client.icloudDriveWrite ?? false },
+                        set: { model.setICloudDriveWrite($0, for: client) }
+                    ),
+                    disabled: !client.active || model.isMutating,
+                    onAdd: { model.addICloudDriveFolder($0, for: client) },
+                    onRemove: { model.removeICloudDriveFolder($0, for: client) }
+                )
+            }
+
             if client.isGranted(.location) {
                 LocationPrecisionSection(
                     precision: Binding(
@@ -327,6 +340,10 @@ private struct GrantToggle: View {
                         Text("Broad trust: shortcuts can reach other apps and files")
                             .font(.caption)
                             .foregroundStyle(Palette.oxideOrange)
+                    } else if integration == .icloud_drive, client.isGranted(integration), (client.icloudDriveFolders ?? []).isEmpty {
+                        Text("Choose folders below")
+                            .font(.caption)
+                            .foregroundStyle(Palette.chromeYellow)
                     }
                 }
             }
@@ -358,6 +375,8 @@ private struct NewClientSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var grants: Set<Integration> = []
+    @State private var icloudDriveFolders: [String] = []
+    @State private var icloudDriveWrite = false
     @State private var locationPrecision: LocationPrecision = .precise
 
     var body: some View {
@@ -397,6 +416,19 @@ private struct NewClientSheet: View {
                         Text("Nothing is selected by default. You can change these later.")
                     }
                 }
+                if grants.contains(.icloud_drive) {
+                    ICloudDriveFolderSection(
+                        folders: icloudDriveFolders,
+                        allowChanges: $icloudDriveWrite,
+                        disabled: model.isMutating,
+                        onAdd: { url in
+                            if let path = model.iCloudDriveFolderPath(url), !icloudDriveFolders.contains(path), icloudDriveFolders.count < 32 {
+                                icloudDriveFolders.append(path)
+                            }
+                        },
+                        onRemove: { path in icloudDriveFolders.removeAll { $0 == path } }
+                    )
+                }
                 if grants.contains(.location) {
                     LocationPrecisionSection(precision: $locationPrecision, disabled: model.isMutating)
                 }
@@ -408,7 +440,13 @@ private struct NewClientSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Create Client") {
-                    model.createClient(name: name, grants: grants, locationPrecision: locationPrecision)
+                    model.createClient(
+                        name: name,
+                        grants: grants,
+                        icloudDriveFolders: icloudDriveFolders,
+                        icloudDriveWrite: icloudDriveWrite,
+                        locationPrecision: locationPrecision
+                    )
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -422,6 +460,68 @@ private struct NewClientSheet: View {
     private var isValid: Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return !trimmed.isEmpty && trimmed.utf8.count <= 80
+    }
+}
+
+private struct ICloudDriveFolderSection: View {
+    let folders: [String]
+    @Binding var allowChanges: Bool
+    let disabled: Bool
+    let onAdd: (URL) -> Void
+    let onRemove: (String) -> Void
+
+    var body: some View {
+        Section {
+            if folders.isEmpty {
+                Text("No folders yet. This client can't see any iCloud Drive files until you add one.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(folders, id: \.self) { path in
+                HStack {
+                    Image(systemName: "folder")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(ICloudDriveOps.displayPath(path))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(path)
+                    Spacer()
+                    Button {
+                        onRemove(path)
+                    } label: {
+                        Label("Remove", systemImage: "minus.circle")
+                            .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Stop sharing this folder with this client")
+                    .accessibilityLabel("Remove \(ICloudDriveOps.displayPath(path))")
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Add Folder…", action: chooseFolder)
+                    .disabled(folders.count >= 32)
+            }
+            Toggle("Allow changes", isOn: $allowChanges)
+        } header: {
+            Text("iCloud Drive folders")
+        } footer: {
+            Text("This client can read and search only these folders and what's inside them. Choose iCloud Drive itself to share all of it, including app folders such as Pages. With Allow changes on, it can also create, upload, rename, move, copy, and move files and folders to the Trash here. It can't overwrite files or empty the Trash.")
+        }
+        .disabled(disabled)
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = ICloudDriveOps.iCloudDriveURL
+        panel.prompt = "Share Folder"
+        panel.message = "Choose iCloud Drive or a folder inside it."
+        if panel.runModal() == .OK, let url = panel.url {
+            onAdd(url)
+        }
     }
 }
 
