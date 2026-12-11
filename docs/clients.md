@@ -137,14 +137,14 @@ These limits protect your Mac. They aren't usage quotas.
 
 ## Tested clients
 
-These tests used 0.1.0 builds made before the rename from Yana-Apple, with dedicated test clients. Client versions and environment details are listed where captured; an unexposed version or omitted environment detail was not retained. Other MCP clients may work, but haven't been verified.
+These tests used 0.1.0 builds, with dedicated test clients. Client versions and environment details are listed where captured; an unexposed version or omitted environment detail was not retained. Other MCP clients may work, but haven't been verified.
 
 | Client | Version | Tested |
 |---|---|---|
 | MCP Inspector CLI | 2.18.0 | stdio with an API key; Streamable HTTP with an API key; OAuth sign-in, including registration, approval on the Mac, and a client limited to its granted integration; the interactive-result metadata and resources |
-| MCP Inspector web | 2.18.0, Chromium 158.0.8127.18 | Rendered all four bundled cards over loopback HTTP. Mail loaded a body and marked a message read; Calendar opened the requested recurring occurrence; Notes loaded a body and opened the note; Reminders completed and reopened a reminder. The native adapter was simulated, not the host. With cards off, Inspector CLI returned matching text and structured results for each search. |
-| Claude Desktop | 18.35363.2 | stdio through the bundled relay. With a simulated native adapter, all four cards rendered inline. Mail loaded a body, opened the message and marked it read; Calendar expanded and opened the event; Notes loaded a body and opened the note; Reminders completed, reopened and opened a reminder. |
-| ChatGPT web | Version not exposed | Streamable HTTP with OAuth through public remote access. A Reminders-only client searched for one dedicated synthetic reminder; the matching result and an interactive Reminders card rendered. No write action was tested. The temporary client and custom app were removed and public remote access was turned off after the test. |
+| MCP Inspector web | 2.18.0, Chromium 158.0.8127.18 | Rendered all four bundled cards over loopback HTTP with sample data. Mail loaded a body and marked a message read; Calendar opened the requested recurring occurrence; Notes loaded a body and opened the note; Reminders completed and reopened a reminder. With cards off, Inspector CLI returned matching text and structured results for each search. |
+| Claude Desktop | 18.35363.2 | stdio through the bundled relay. With sample data, all four cards rendered inline. Mail loaded a body, opened the message and marked it read; Calendar expanded and opened the event; Notes loaded a body and opened the note; Reminders completed, reopened and opened a reminder. |
+| ChatGPT web | Version not exposed | Streamable HTTP with OAuth through public remote access. A Reminders-only client searched for one dedicated test reminder; the matching result and an interactive Reminders card rendered. No write action was tested. The temporary client and custom app were removed and public remote access was turned off after the test. |
 | Claude Code | 2.1.330 | stdio and Streamable HTTP with an API key, calling a tool through each |
 | GitHub Copilot CLI | 1.0.112 | `mcp get footbridge --json` recognized the app-installed Copilot Global stdio entry and helper command in a disposable profile. This tested config parsing, not a tool invocation or VS Code rendering. |
 
@@ -156,5 +156,5 @@ Not yet tested:
 
 - ChatGPT write actions, including interactive completion/reopen actions; the web test covered only a read-only Reminders search and card rendering.
 - Rendering interactive results in Cursor or VS Code. VS Code loaded the tools from a Streamable HTTP entry, but no card has been rendered there yet.
-- Claude Desktop with real Apple data and the app-generated configuration. The rendering test used a temporary relay entry and simulated data.
+- Claude Desktop with real Apple data and the app-generated configuration. The rendering test used a temporary relay entry and sample data.
 - Clients that accept only one JSON Schema type per field. Some optional fields are declared as `"type": ["null", …]`, which such clients may reject or simplify.
