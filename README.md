@@ -8,12 +8,16 @@
 
 Footbridge is a menu-bar app that connects AI assistants such as Claude and ChatGPT to your Messages, Mail, Calendar, Reminders, Notes, and more. You decide which assistant can use which app.
 
+<a href="https://github.com/mrahmadt/footbridge/releases/latest"><img src="docs/images/download-button.svg" width="320" alt="Download Footbridge for macOS"></a>
+
+<sub>Version 0.1.0 · Apple silicon · macOS 14 or later</sub>
+
 [What it can do](#what-your-assistant-can-do) · [You stay in control](#you-stay-in-control) · [Install](#install) · [Quickstart](#quickstart) · [Documentation](#documentation)
 
 </div>
 
 > [!NOTE]
-> Footbridge 0.1.0 is a pre-release. [Download it](https://github.com/mrahmadt/footbridge/releases/latest) from GitHub Releases. It has been run on one Mac with macOS 26; macOS 14 and 15 are untested. See [known limitations](docs/known-limitations.md).
+> Footbridge 0.1.0 is a pre-release.
 
 ## How it works
 
