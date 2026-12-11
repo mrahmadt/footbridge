@@ -383,6 +383,7 @@ struct ClientInfo: Codable, Identifiable, Equatable {
     var recentlyActive: Bool
     var icloudDriveFolders: [String]?
     var icloudDriveWrite: Bool?
+    var icloudDriveShare: Bool?
     var locationPrecision: LocationPrecision?
 
     func isGranted(_ integration: Integration) -> Bool {

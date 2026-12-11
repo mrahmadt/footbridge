@@ -31,6 +31,8 @@ type Deps struct {
 	DownloadLinks DownloadLinks
 	// UploadLinks issues iCloud Drive upload links; nil disables them.
 	UploadLinks UploadLinks
+	// ShareLinks issues public iCloud Drive share links; nil disables them.
+	ShareLinks ShareLinks
 	// CurrentLocation asks the Footbridge app for one location fix at the
 	// given precision, because Location Services authorizes the app and not
 	// its helper processes. Nil means no app is available.

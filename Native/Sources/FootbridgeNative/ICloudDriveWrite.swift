@@ -2,8 +2,8 @@ import Foundation
 
 /// File management inside the folders selected for a client. Everything goes
 /// through FileManager and NSFileCoordinator on the synced iCloud Drive
-/// folder, never overwrites an existing item, and never touches an item
-/// outside the selected folders.
+/// folder, replaces an existing file only when asked (moving the old one to
+/// the Trash), and never touches an item outside the selected folders.
 extension ICloudDriveOps {
     static let maxInlineWriteBytes = 1_000_000
     static let maxImportBytes = 100_000_000
@@ -16,6 +16,9 @@ extension ICloudDriveOps {
     enum ConflictPolicy {
         case fail
         case keepBoth
+        /// Moves an existing file with the name to the Trash and puts the new
+        /// file in its place. Folders and packages are never replaced.
+        case replace
     }
 
     // MARK: - Operations
@@ -26,8 +29,9 @@ extension ICloudDriveOps {
         let roots = try approvedRoots(p)
         let parent = try writableParent(p, roots: roots)
         let name = try validatedName(p.requiredString("name"))
-        let target = try destinationURL(in: parent.url, name: name, isDirectory: false, policy: try conflictPolicy(p))
-        return ["name": target.lastPathComponent]
+        let policy = try conflictPolicy(p, allowReplace: true)
+        let target = try destinationURL(in: parent.url, name: name, isDirectory: false, policy: policy)
+        return ["name": target.lastPathComponent, "replaces": policy == .replace && exists(target)]
     }
 
     public static func createFolder(_ p: Params) throws -> Any? {
@@ -45,7 +49,7 @@ extension ICloudDriveOps {
         let roots = try approvedRoots(p)
         let parent = try writableParent(p, roots: roots)
         let name = try validatedName(p.requiredString("name"))
-        let policy = try conflictPolicy(p)
+        let policy = try conflictPolicy(p, allowReplace: true)
         let sources = ["text", "base64", "source_path"].filter { p.has($0) }
         guard sources.count == 1 else {
             throw BridgeError.invalid("provide exactly one of text, base64, or source_path")
@@ -69,6 +73,12 @@ extension ICloudDriveOps {
         }
 
         let target = try destinationURL(in: parent.url, name: name, isDirectory: false, policy: policy)
+        if policy == .replace, exists(target) {
+            try replaceFile(at: target, data: data, source: source)
+            var result = try itemResult(for: target, root: parent.root)
+            result["replaced"] = true
+            return result
+        }
         try coordinatedWrite(at: target) { url in
             try performWrite {
                 if let data {
@@ -208,12 +218,20 @@ extension ICloudDriveOps {
         return name
     }
 
-    private static func conflictPolicy(_ p: Params, copyDefault: Bool = false) throws -> ConflictPolicy {
+    private static func conflictPolicy(_ p: Params, copyDefault: Bool = false, allowReplace: Bool = false) throws -> ConflictPolicy {
         switch try p.string("on_conflict") ?? (copyDefault ? "keep_both" : "fail") {
         case "fail": return .fail
         case "keep_both": return .keepBoth
-        default: throw BridgeError.invalid("on_conflict must be fail or keep_both")
+        case "replace" where allowReplace: return .replace
+        default:
+            throw BridgeError.invalid(allowReplace ? "on_conflict must be fail, keep_both, or replace" : "on_conflict must be fail or keep_both")
         }
+    }
+
+    /// A plain file that `replace` may move to the Trash: not a folder, a
+    /// package such as a Pages document, or a symbolic link.
+    private static func isReplaceableFile(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
     }
 
     private static func exists(_ url: URL) -> Bool {
@@ -224,8 +242,9 @@ extension ICloudDriveOps {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
     }
 
-    /// Picks a free name in `directory`. Existing items are never replaced:
-    /// the call fails, or keeps both by numbering the new name like Finder.
+    /// Picks the destination in `directory`. When the name is taken the call
+    /// fails, keeps both by numbering the new name like Finder, or, for
+    /// `replace`, returns the existing file's location.
     private static func destinationURL(
         in directory: URL,
         name: String,
@@ -240,6 +259,12 @@ extension ICloudDriveOps {
             return first
         }
         if !exists(first) { return first }
+        if policy == .replace {
+            guard isReplaceableFile(first) else {
+                throw BridgeError("conflict", "\"\(name)\" is a folder or package in that folder; only files can be replaced")
+            }
+            return first
+        }
         guard policy == .keepBoth else {
             throw BridgeError("conflict", "an item named \"\(name)\" already exists in that folder")
         }
@@ -353,6 +378,49 @@ extension ICloudDriveOps {
         if let failure { throw failure }
         if coordinationError != nil {
             throw BridgeError("source_unavailable", "iCloud Drive could not complete this change")
+        }
+    }
+
+    /// Writes the new content beside the destination first, then, in one
+    /// coordinated change, moves the existing file to the Trash and the new
+    /// file into its place. If the new file can't be put in place, the old one
+    /// is moved back.
+    private static func replaceFile(at target: URL, data: Data?, source: URL?) throws {
+        var staging: URL?
+        defer { if let staging { try? FileManager.default.removeItem(at: staging) } }
+        let newFile: URL
+        if let data {
+            let directory = try performWrite {
+                try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target.deletingLastPathComponent(), create: true)
+            }
+            staging = directory
+            newFile = directory.appendingPathComponent(target.lastPathComponent)
+            try performWrite { try data.write(to: newFile, options: [.withoutOverwriting]) }
+        } else if let source {
+            newFile = source
+        } else {
+            throw BridgeError.invalid("provide exactly one of text, base64, or source_path")
+        }
+
+        try coordinatedWrite(at: target, options: .forReplacing) { url in
+            try performWrite {
+                var trashed: URL?
+                if exists(url) {
+                    guard isReplaceableFile(url) else {
+                        throw BridgeError("conflict", "\"\(url.lastPathComponent)\" is now a folder or package; only files can be replaced")
+                    }
+                    var result: NSURL?
+                    try FileManager.default.trashItem(at: url, resultingItemURL: &result)
+                    trashed = result as URL?
+                }
+                do {
+                    try FileManager.default.moveItem(at: newFile, to: url)
+                } catch {
+                    if let trashed, !exists(url) { try? FileManager.default.moveItem(at: trashed, to: url) }
+                    throw error
+                }
+                if let trashed { trashObserver?(trashed) }
+            }
         }
     }
 

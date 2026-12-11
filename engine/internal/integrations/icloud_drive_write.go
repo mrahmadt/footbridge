@@ -69,13 +69,19 @@ type iCloudDriveParentInput struct {
 	OnConflict string `json:"on_conflict,omitempty" jsonschema:"What to do when the name is taken: fail (default) or keep_both, which numbers the new name like Finder (name 2). Existing items are never replaced."`
 }
 
+type iCloudDriveNewFileInput struct {
+	ParentID   string `json:"parent_id" jsonschema:"item_id of the folder to save the file in."`
+	Name       string `json:"name" jsonschema:"Name of the file. No slashes, colons, control characters, or leading dot; at most 255 bytes."`
+	OnConflict string `json:"on_conflict,omitempty" jsonschema:"What to do when the name is taken: fail (default); keep_both, which numbers the new name like Finder (name 2); or replace, which moves the existing file to the Trash and saves the new file in its place. Folders and packages are never replaced."`
+}
+
 type iCloudDriveCreateFileInput struct {
-	iCloudDriveParentInput
+	iCloudDriveNewFileInput
 	Text string `json:"text" jsonschema:"UTF-8 text content of the new file, up to 1000000 bytes. May be empty."`
 }
 
 type iCloudDriveUploadFileInput struct {
-	iCloudDriveParentInput
+	iCloudDriveNewFileInput
 	ContentBase64 string `json:"content_base64" jsonschema:"Base64 content of the new file, up to 1000000 bytes decoded. Use icloud_drive_get_upload_link for larger files."`
 }
 
@@ -93,6 +99,9 @@ type iCloudDriveTransferInput struct {
 }
 
 var iCloudDriveConflictEnums = map[string][]string{"on_conflict": {"fail", "keep_both"}}
+
+// iCloudDriveFileConflictEnums adds replace for tools that save a new file.
+var iCloudDriveFileConflictEnums = map[string][]string{"on_conflict": {"fail", "keep_both", "replace"}}
 
 func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 	write := native.WithTimeout(60 * time.Second)
@@ -159,8 +168,9 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_create_file", Integration: identity.ICloudDrive, Title: "Create iCloud Drive text file",
-			Description: "Create a new UTF-8 text file (up to 1 MB) inside an iCloud Drive folder selected for this client. Needs Allow changes. Never replaces an existing file; this tool cannot edit a file's contents.",
-			Enums:       iCloudDriveConflictEnums,
+			Description: "Create a UTF-8 text file (up to 1 MB) inside an iCloud Drive folder selected for this client. Needs Allow changes. With on_conflict replace, an existing file with the name is moved to the Trash and the new file takes its place; otherwise existing files are never changed.",
+			Destructive: true,
+			Enums:       iCloudDriveFileConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveCreateFileInput) (any, error) {
 			if len(in.Text) > MaxInlineWriteBytes {
 				return nil, tools.Invalid("text must not exceed %d bytes; use icloud_drive_get_upload_link for larger files", MaxInlineWriteBytes)
@@ -174,8 +184,9 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_upload_file", Integration: identity.ICloudDrive, Title: "Upload file to iCloud Drive",
-			Description: "Create a new file from base64 content (up to 1 MB decoded) inside an iCloud Drive folder selected for this client. Needs Allow changes. Use icloud_drive_get_upload_link for larger files. Never replaces an existing file.",
-			Enums:       iCloudDriveConflictEnums,
+			Description: "Create a file from base64 content (up to 1 MB decoded) inside an iCloud Drive folder selected for this client. Needs Allow changes. Use icloud_drive_get_upload_link for larger files. With on_conflict replace, an existing file with the name is moved to the Trash and the new file takes its place; otherwise existing files are never changed.",
+			Destructive: true,
+			Enums:       iCloudDriveFileConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveUploadFileInput) (any, error) {
 			if in.ContentBase64 == "" {
 				return nil, tools.Invalid("content_base64 is required")
@@ -192,9 +203,10 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_get_upload_link", Integration: identity.ICloudDrive, Title: "Get iCloud Drive upload link",
-			Description: "Create a private link that accepts one file up to 100 MB, saved as a new file with the given name in an iCloud Drive folder selected for this client. Needs Allow changes. Send the bytes in the body of a single HTTP PUT (with a Content-Length header) to the returned url within 10 minutes, through the same Footbridge address this request used. The link works once.",
-			Enums:       iCloudDriveConflictEnums,
-		}, func(ctx context.Context, call tools.Call, in iCloudDriveParentInput) (any, error) {
+			Description: "Create a private link that accepts one file up to 100 MB, saved with the given name in an iCloud Drive folder selected for this client. Needs Allow changes. Send the bytes in the body of a single HTTP PUT (with a Content-Length header) to the returned url within 10 minutes, through the same Footbridge address this request used. The link works once. With on_conflict replace, an existing file with the name is moved to the Trash when the upload arrives.",
+			Destructive: true,
+			Enums:       iCloudDriveFileConflictEnums,
+		}, func(ctx context.Context, call tools.Call, in iCloudDriveNewFileInput) (any, error) {
 			params, err := parentParams(call, in.ParentID, in.Name, in.OnConflict)
 			if err != nil {
 				return nil, err

@@ -53,19 +53,25 @@ type ICloudDriveFile struct {
 // selected folders and returns the file. A cloud-only file starts downloading
 // and yields content_unavailable.
 func ResolveICloudDriveFile(ctx context.Context, bridge native.Caller, client identity.Client, itemID string) (ICloudDriveFile, error) {
+	return ResolveICloudDriveFileUpTo(ctx, bridge, client, itemID, MaxDownloadLinkBytes)
+}
+
+// ResolveICloudDriveFileUpTo is ResolveICloudDriveFile with a caller-chosen
+// size limit, for links that allow larger files than a download link.
+func ResolveICloudDriveFileUpTo(ctx context.Context, bridge native.Caller, client identity.Client, itemID string, maxBytes int64) (ICloudDriveFile, error) {
 	var file ICloudDriveFile
 	folders, err := iCloudDriveFolders(client)
 	if err != nil {
 		return file, err
 	}
 	err = bridge.Call(ctx, "icloud_drive.resolve", map[string]any{
-		"item_id": itemID, "allowed_roots": folders, "max_bytes": MaxDownloadLinkBytes,
+		"item_id": itemID, "allowed_roots": folders, "max_bytes": maxBytes,
 	}, &file, native.WithTimeout(90*time.Second))
 	if err != nil {
 		return ICloudDriveFile{}, err
 	}
 	if !filepath.IsAbs(file.Path) || filepath.Clean(file.Path) != file.Path || file.Name == "" ||
-		file.Size < 0 || file.Size > MaxDownloadLinkBytes {
+		file.Size < 0 || file.Size > maxBytes {
 		return ICloudDriveFile{}, &tools.Error{Code: tools.CodeInternal, Message: "iCloud Drive returned an invalid file description"}
 	}
 	if file.MIMEType == "" {
@@ -87,7 +93,8 @@ type iCloudDriveDownloadInput struct {
 }
 
 func iCloudDriveTools(d *Deps) []*tools.Tool {
-	return append(iCloudDriveReadTools(d), iCloudDriveWriteTools(d)...)
+	read := append(iCloudDriveReadTools(d), iCloudDriveWriteTools(d)...)
+	return append(read, iCloudDriveShareTools(d)...)
 }
 
 func iCloudDriveReadTools(d *Deps) []*tools.Tool {

@@ -73,6 +73,8 @@ type Daemon struct {
 	downloads     linkSet[string]
 	uploads       linkSet[integrations.UploadTarget]
 	activeUploads atomic.Int32
+	shares        *shareStore
+	activeShares  atomic.Int32
 	ops           map[string]OpHandler
 	notify        func(event string, data any)
 	controlActive bool
@@ -134,6 +136,9 @@ func Open(opts Options) (*Daemon, error) {
 	if d.activity, err = openActivity(opts.SupportDir, opts.Now); err != nil {
 		return fail(err)
 	}
+	if d.shares, err = openShareStore(filepath.Join(opts.SupportDir, shareFileName), opts.Now()); err != nil {
+		return fail(err)
+	}
 	confirmation := make([]byte, 32)
 	if _, err := rand.Read(confirmation); err != nil {
 		return fail(err)
@@ -146,10 +151,12 @@ func Open(opts Options) (*Daemon, error) {
 		AttachmentFolders: d.attachmentFolders,
 		DownloadLinks:     d,
 		UploadLinks:       d,
+		ShareLinks:        d,
 		CurrentLocation:   d.currentLocation,
 	})
 	d.Handle(downloadRoute, http.HandlerFunc(d.serveDownload))
 	d.Handle(uploadRoute, http.HandlerFunc(d.serveUpload))
+	d.Handle(shareRoute, http.HandlerFunc(d.serveShare))
 	d.executor = &tools.Executor{Registry: d.registry, Store: d.store, Observe: d.activity.record}
 	d.mcp = &mcpserver.Server{Store: d.store, Executor: d.executor, Touch: d.activity.touch}
 	d.failures = netpolicy.NewFailureLimiter(time.Minute, 10, 200, 5*time.Minute)

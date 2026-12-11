@@ -341,6 +341,7 @@ func (d *Daemon) registerCoreOps() {
 			Grants             []identity.Integration     `json:"grants"`
 			ICloudDriveFolders []string                   `json:"icloud_drive_folders"`
 			ICloudDriveWrite   bool                       `json:"icloud_drive_write"`
+			ICloudDriveShare   bool                       `json:"icloud_drive_share"`
 			LocationPrecision  identity.LocationPrecision `json:"location_precision"`
 		}
 		if err := Decode(raw, &in); err != nil {
@@ -377,6 +378,11 @@ func (d *Daemon) registerCoreOps() {
 		}
 		if in.ICloudDriveWrite {
 			if err := d.store.SetICloudDriveWrite(client.ID, true); err != nil {
+				return nil, err
+			}
+		}
+		if in.ICloudDriveShare {
+			if err := d.store.SetICloudDriveShare(client.ID, true); err != nil {
 				return nil, err
 			}
 		}
@@ -463,6 +469,19 @@ func (d *Daemon) registerCoreOps() {
 			return nil, err
 		}
 		if err := d.store.SetICloudDriveWrite(in.ID, in.Enabled); err != nil {
+			return nil, err
+		}
+		return d.findClient(in.ID)
+	})
+	d.RegisterOp("clients.icloud_drive_share", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID      string `json:"id"`
+			Enabled bool   `json:"enabled"`
+		}
+		if err := Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := d.store.SetICloudDriveShare(in.ID, in.Enabled); err != nil {
 			return nil, err
 		}
 		return d.findClient(in.ID)

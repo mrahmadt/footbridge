@@ -266,6 +266,7 @@ final class AppModel: ObservableObject {
         grants: Set<Integration>,
         icloudDriveFolders: [String] = [],
         icloudDriveWrite: Bool = false,
+        icloudDriveShare: Bool = false,
         locationPrecision: LocationPrecision = .precise
     ) {
         struct Params: Encodable {
@@ -273,6 +274,7 @@ final class AppModel: ObservableObject {
             var grants: [String]
             var icloudDriveFolders: [String]
             var icloudDriveWrite: Bool
+            var icloudDriveShare: Bool
             var locationPrecision: LocationPrecision
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -285,6 +287,7 @@ final class AppModel: ObservableObject {
                     grants: Integration.allCases.filter(grants.contains).map(\.rawValue),
                     icloudDriveFolders: folders,
                     icloudDriveWrite: grants.contains(.icloud_drive) && icloudDriveWrite,
+                    icloudDriveShare: grants.contains(.icloud_drive) && icloudDriveShare,
                     locationPrecision: grants.contains(.location) ? locationPrecision : .precise
                 ),
                 as: IssuedKey.self
@@ -762,6 +765,17 @@ final class AppModel: ObservableObject {
         mutate { engine in
             self.upsert(try await engine.call(
                 "clients.icloud_drive_write",
+                Params(id: client.id, enabled: enabled),
+                as: ClientInfo.self
+            ))
+        }
+    }
+
+    func setICloudDriveShare(_ enabled: Bool, for client: ClientInfo) {
+        struct Params: Encodable { var id: String; var enabled: Bool }
+        mutate { engine in
+            self.upsert(try await engine.call(
+                "clients.icloud_drive_share",
                 Params(id: client.id, enabled: enabled),
                 as: ClientInfo.self
             ))

@@ -198,6 +198,10 @@ private struct ClientDetail: View {
                         get: { client.icloudDriveWrite ?? false },
                         set: { model.setICloudDriveWrite($0, for: client) }
                     ),
+                    allowSharing: Binding(
+                        get: { client.icloudDriveShare ?? false },
+                        set: { model.setICloudDriveShare($0, for: client) }
+                    ),
                     disabled: !client.active || model.isMutating,
                     onAdd: { model.addICloudDriveFolder($0, for: client) },
                     onRemove: { model.removeICloudDriveFolder($0, for: client) }
@@ -377,6 +381,7 @@ private struct NewClientSheet: View {
     @State private var grants: Set<Integration> = []
     @State private var icloudDriveFolders: [String] = []
     @State private var icloudDriveWrite = false
+    @State private var icloudDriveShare = false
     @State private var locationPrecision: LocationPrecision = .precise
 
     var body: some View {
@@ -420,6 +425,7 @@ private struct NewClientSheet: View {
                     ICloudDriveFolderSection(
                         folders: icloudDriveFolders,
                         allowChanges: $icloudDriveWrite,
+                        allowSharing: $icloudDriveShare,
                         disabled: model.isMutating,
                         onAdd: { url in
                             if let path = model.iCloudDriveFolderPath(url), !icloudDriveFolders.contains(path), icloudDriveFolders.count < 32 {
@@ -445,6 +451,7 @@ private struct NewClientSheet: View {
                         grants: grants,
                         icloudDriveFolders: icloudDriveFolders,
                         icloudDriveWrite: icloudDriveWrite,
+                        icloudDriveShare: icloudDriveShare,
                         locationPrecision: locationPrecision
                     )
                     dismiss()
@@ -466,6 +473,7 @@ private struct NewClientSheet: View {
 private struct ICloudDriveFolderSection: View {
     let folders: [String]
     @Binding var allowChanges: Bool
+    @Binding var allowSharing: Bool
     let disabled: Bool
     let onAdd: (URL) -> Void
     let onRemove: (String) -> Void
@@ -503,10 +511,11 @@ private struct ICloudDriveFolderSection: View {
                     .disabled(folders.count >= 32)
             }
             Toggle("Allow changes", isOn: $allowChanges)
+            Toggle("Allow sharing", isOn: $allowSharing)
         } header: {
             Text("iCloud Drive folders")
         } footer: {
-            Text("This client can read and search only these folders and what's inside them. Choose iCloud Drive itself to share all of it, including app folders such as Pages. With Allow changes on, it can also create, upload, rename, move, copy, and move files and folders to the Trash here. It can't overwrite files or empty the Trash.")
+            Text("This client can read and search only these folders and what's inside them. Choose iCloud Drive itself to share all of it, including app folders such as Pages. With Allow changes on, it can also create, upload, rename, move, copy, and move files and folders to the Trash here. When explicitly asked to replace a file, it moves the old file to the Trash first. It can't edit files in place, replace folders or packages, or empty the Trash. With Allow sharing on, it can create public links to files, which anyone who has the link can download until it expires (up to 7 days). Sharing works only while Remote access is on.")
         }
         .disabled(disabled)
     }

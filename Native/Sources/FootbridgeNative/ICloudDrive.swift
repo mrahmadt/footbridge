@@ -209,7 +209,7 @@ public enum ICloudDriveOps {
             throw BridgeError("source_unavailable", "iCloud Drive could not determine this file's size")
         }
         guard size <= maxBytes else {
-            throw BridgeError("content_unavailable", "the file exceeds the maximum download link size")
+            throw BridgeError("content_unavailable", "the file exceeds the maximum size for a link")
         }
         try ensureDownloaded(resolved.url)
         return [

@@ -221,4 +221,52 @@ final class ICloudDriveWriteOpsTests: XCTestCase {
         assertFails("conflict", ICloudDriveOps.checkDestination, ["parent_id": root, "name": "a.txt"])
         XCTAssertEqual(try children(of: root).count, 1)
     }
+
+    func testReplaceMovesTheOldFileToTheTrash() throws {
+        let root = try rootID()
+        _ = try run(ICloudDriveOps.createFile, ["parent_id": root, "name": "Report.txt", "text": "old"])
+        let checked = try run(ICloudDriveOps.checkDestination, ["parent_id": root, "name": "Report.txt", "on_conflict": "replace"])
+        XCTAssertEqual(checked["replaces"] as? Bool, true)
+        XCTAssertEqual(try String(contentsOf: cloudDocs.appendingPathComponent("Report.txt")), "old")
+
+        let replaced = try run(ICloudDriveOps.createFile, ["parent_id": root, "name": "report.txt", "text": "new", "on_conflict": "replace"])
+        XCTAssertEqual(replaced["name"] as? String, "report.txt")
+        XCTAssertEqual(replaced["replaced"] as? Bool, true)
+        XCTAssertEqual(try children(of: root).compactMap { $0["name"] as? String }, ["report.txt"])
+        XCTAssertEqual(try String(contentsOf: cloudDocs.appendingPathComponent("report.txt")), "new")
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(trashed.last)), "old")
+
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("uploaded".utf8).write(to: source)
+        let uploaded = try run(ICloudDriveOps.createFile, ["parent_id": root, "name": "report.txt", "source_path": source.path, "on_conflict": "replace"])
+        XCTAssertEqual(uploaded["replaced"] as? Bool, true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.path))
+        XCTAssertEqual(try String(contentsOf: cloudDocs.appendingPathComponent("report.txt")), "uploaded")
+        XCTAssertEqual(try String(contentsOf: try XCTUnwrap(trashed.last)), "new")
+        XCTAssertEqual(trashed.count, 2)
+
+        let fresh = try run(ICloudDriveOps.createFile, ["parent_id": root, "name": "fresh.txt", "base64": Data("f".utf8).base64EncodedString(), "on_conflict": "replace"])
+        XCTAssertNil(fresh["replaced"])
+        XCTAssertEqual(trashed.count, 2)
+    }
+
+    func testReplaceNeverTouchesFoldersOrOtherOperations() throws {
+        let root = try rootID()
+        let folder = try XCTUnwrap(try run(ICloudDriveOps.createFolder, ["parent_id": root, "name": "Docs"])["item_id"] as? String)
+        _ = try run(ICloudDriveOps.createFolder, ["parent_id": root, "name": "Tool.app"])
+        let file = try XCTUnwrap(try run(ICloudDriveOps.createFile, ["parent_id": root, "name": "a.txt", "text": "a"])["item_id"] as? String)
+        _ = try run(ICloudDriveOps.createFile, ["parent_id": folder, "name": "a.txt", "text": "inner"])
+
+        for name in ["Docs", "Tool.app"] {
+            assertFails("conflict", ICloudDriveOps.createFile, ["parent_id": root, "name": name, "text": "x", "on_conflict": "replace"])
+            assertFails("conflict", ICloudDriveOps.checkDestination, ["parent_id": root, "name": name, "on_conflict": "replace"])
+        }
+        assertFails("invalid_input", ICloudDriveOps.createFolder, ["parent_id": root, "name": "Docs", "on_conflict": "replace"])
+        assertFails("invalid_input", ICloudDriveOps.renameItem, ["item_id": file, "new_name": "Docs", "on_conflict": "replace"])
+        assertFails("invalid_input", ICloudDriveOps.moveItem, ["item_id": file, "destination_id": folder, "on_conflict": "replace"])
+        assertFails("invalid_input", ICloudDriveOps.copyItem, ["item_id": file, "destination_id": folder, "on_conflict": "replace"])
+        XCTAssertTrue(trashed.isEmpty)
+        XCTAssertEqual(try String(contentsOf: cloudDocs.appendingPathComponent("Docs/a.txt")), "inner")
+        XCTAssertEqual(try String(contentsOf: cloudDocs.appendingPathComponent("a.txt")), "a")
+    }
 }

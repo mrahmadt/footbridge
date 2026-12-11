@@ -232,6 +232,55 @@ func TestICloudDriveWriteIsOffByDefaultAndPersistsPerClient(t *testing.T) {
 	}
 }
 
+func TestICloudDriveShareIsOffByDefaultAndClientAuthorizationFollowsCurrentState(t *testing.T) {
+	path := privateStorePath(t)
+	store, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, _, err := store.CreateClient("Sharer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if client.ICloudDriveShare {
+		t.Fatal("a new client may share files publicly")
+	}
+	if err := store.SetICloudDriveShare("missing", true); err == nil {
+		t.Fatal("SetICloudDriveShare succeeded for an unknown client")
+	}
+	if err := store.SetICloudDriveShare(client.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetIntegrationEnabled(ICloudDrive, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without an API key, access follows the client's current state.
+	if _, err := store.AuthorizeClient(client.ID, ICloudDrive); !errors.Is(err, ErrIntegrationDenied) {
+		t.Fatalf("AuthorizeClient without a grant = %v", err)
+	}
+	if err := store.SetGrant(client.ID, ICloudDrive, true); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := reopened.AuthorizeClient(client.ID, ICloudDrive)
+	if err != nil || !got.ICloudDriveShare {
+		t.Fatalf("AuthorizeClient after reopening = %+v, %v", got, err)
+	}
+	if err := reopened.SetIntegrationEnabled(ICloudDrive, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.AuthorizeClient(client.ID, ICloudDrive); !errors.Is(err, ErrIntegrationDenied) {
+		t.Fatalf("AuthorizeClient with the integration off = %v", err)
+	}
+	if _, err := reopened.AuthorizeClient("missing", ICloudDrive); !errors.Is(err, ErrClientNotFound) {
+		t.Fatalf("AuthorizeClient for an unknown client = %v", err)
+	}
+}
+
 func TestLocationPrecisionDefaultsToPreciseAndPersistsPerClient(t *testing.T) {
 	path := privateStorePath(t)
 	store, err := OpenStore(path)

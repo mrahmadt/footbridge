@@ -86,6 +86,9 @@ type Client struct {
 	// ICloudDriveWrite lets this client create, rename, move, copy, and trash
 	// files and folders inside its iCloud Drive folders. Off by default.
 	ICloudDriveWrite bool `json:"icloud_drive_write,omitempty"`
+	// ICloudDriveShare lets this client turn files in its iCloud Drive folders
+	// into public links that anyone holding the URL can open. Off by default.
+	ICloudDriveShare bool `json:"icloud_drive_share,omitempty"`
 	// LocationPrecision is precise unless the owner chose approximate.
 	LocationPrecision LocationPrecision `json:"location_precision,omitempty"`
 }
@@ -441,6 +444,29 @@ func (s *Store) ClientAllows(clientID string, integration Integration) error {
 	return nil
 }
 
+// AuthorizeClient returns the client when it is active and may currently use
+// an integration, without checking a request credential. Public share links
+// use it because they outlive the API key that created them. It returns
+// ErrClientNotFound, ErrClientRevoked or ErrIntegrationDenied.
+func (s *Store) AuthorizeClient(clientID string, integration Integration) (Client, error) {
+	if !knownIntegration(integration) {
+		return Client{}, ErrUnknownIntegration
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record, ok := s.state.Clients[clientID]
+	if !ok {
+		return Client{}, ErrClientNotFound
+	}
+	if !record.Active {
+		return Client{}, ErrClientRevoked
+	}
+	if !s.state.EnabledIntegrations[integration] || !record.IntegrationGrants[integration] {
+		return Client{}, ErrIntegrationDenied
+	}
+	return cloneClient(record.Client), nil
+}
+
 // VerifyPrincipal confirms that the principal's credential is still current.
 func (s *Store) VerifyPrincipal(principal Principal) (Client, error) {
 	s.mu.RLock()
@@ -587,6 +613,19 @@ func (s *Store) SetICloudDriveWrite(clientID string, enabled bool) error {
 			return ErrClientNotFound
 		}
 		record.ICloudDriveWrite = enabled
+		state.Clients[clientID] = record
+		return nil
+	})
+}
+
+// SetICloudDriveShare turns public file links on or off for a client.
+func (s *Store) SetICloudDriveShare(clientID string, enabled bool) error {
+	return s.update(func(state *persistedState) error {
+		record, ok := state.Clients[clientID]
+		if !ok {
+			return ErrClientNotFound
+		}
+		record.ICloudDriveShare = enabled
 		state.Clients[clientID] = record
 		return nil
 	})

@@ -365,6 +365,31 @@ func TestClientICloudDriveWriteIsOptInAndSwitchable(t *testing.T) {
 	}
 }
 
+func TestClientICloudDriveShareIsOptInAndSwitchable(t *testing.T) {
+	_, control := startDaemon(t, supportDir(t), &countingBridge{})
+	plain := control.mustCall("clients.create", map[string]any{"name": "reader", "grants": []string{"icloud_drive"}, "icloud_drive_write": true})
+	if client, _ := plain["client"].(map[string]any); client["icloud_drive_share"] != nil {
+		t.Fatalf("changes imply public sharing: %#v", client["icloud_drive_share"])
+	}
+	created := control.mustCall("clients.create", map[string]any{"name": "sharer", "grants": []string{"icloud_drive"}, "icloud_drive_share": true})
+	client, _ := created["client"].(map[string]any)
+	id, _ := client["id"].(string)
+	if client["icloud_drive_share"] != true || client["icloud_drive_write"] != nil {
+		t.Fatalf("created client = %#v", client)
+	}
+	off := control.mustCall("clients.icloud_drive_share", map[string]any{"id": id, "enabled": false})
+	if off["icloud_drive_share"] != nil {
+		t.Fatalf("after switching off = %#v", off["icloud_drive_share"])
+	}
+	on := control.mustCall("clients.icloud_drive_share", map[string]any{"id": id, "enabled": true})
+	if on["icloud_drive_share"] != true {
+		t.Fatalf("after switching on = %#v", on["icloud_drive_share"])
+	}
+	if _, failure := control.call("clients.icloud_drive_share", map[string]any{"id": "missing", "enabled": true}); failure == nil || failure["code"] != "not_found" {
+		t.Fatalf("unknown client: %v", failure)
+	}
+}
+
 func TestSecondEngineCannotOpenTheSameSupportDirectory(t *testing.T) {
 	dir := supportDir(t)
 	startDaemon(t, dir, &countingBridge{})
