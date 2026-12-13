@@ -10,14 +10,11 @@ Footbridge is a menu-bar app that connects AI assistants such as Claude and Chat
 
 <a href="https://github.com/mrahmadt/footbridge/releases/latest"><img src="docs/images/download-button.svg" width="320" alt="Download Footbridge for macOS"></a>
 
-<sub>Version 0.1.0 · Apple silicon · macOS 14 or later</sub>
-
 [What it can do](#what-your-assistant-can-do) · [You stay in control](#you-stay-in-control) · [Install](#install) · [Quickstart](#quickstart) · [Documentation](#documentation)
 
 </div>
 
-> [!NOTE]
-> Footbridge 0.1.0 is a pre-release.
+https://github.com/user-attachments/assets/ae5c5a50-5fe0-41f6-aa01-060f3e56ef1b
 
 ## How it works
 
