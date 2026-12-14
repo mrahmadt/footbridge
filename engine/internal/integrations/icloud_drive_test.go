@@ -281,6 +281,9 @@ func TestICloudDriveShareNeedsAllowSharingAndBoundsTheExpiry(t *testing.T) {
 	if err := h.store.SetICloudDriveShare(h.clientID, true); err != nil {
 		t.Fatal(err)
 	}
+	if err := h.store.SetAccess(h.clientID, identity.ICloudDrive, identity.AccessReadOnly); err != nil {
+		t.Fatal(err)
+	}
 	out, err := h.run(t, "icloud_drive_share_file", map[string]any{"item_id": "opaque-id"})
 	mustOK(t, out, err)
 	if links.ttl != 30*time.Minute || out["expires_in_minutes"] != float64(30) || out["public"] != true {

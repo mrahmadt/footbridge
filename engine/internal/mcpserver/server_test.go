@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -50,6 +52,7 @@ func newHarness(t *testing.T) *harness {
 	for _, spec := range []tools.Spec{
 		{Name: "contacts_search", Integration: identity.Contacts, Title: "Search contacts", Description: "Search contacts", ReadOnly: true},
 		{Name: "mail_search_messages", Integration: identity.Mail, Title: "Search mail", Description: "Search mail", ReadOnly: true, UIResource: "ui://footbridge/mail.html"},
+		{Name: "mail_update_read_state", Integration: identity.Mail, Title: "Mark mail read", Description: "Change read state"},
 	} {
 		name := spec.Name
 		registry.Register(tools.New(spec, func(_ context.Context, call tools.Call, in echoInput) (any, error) {
@@ -73,6 +76,63 @@ func newHarness(t *testing.T) *harness {
 	t.Cleanup(httpServer.Close)
 	h.endpoint = httpServer.URL
 	return h
+}
+
+func TestAccessLevelsFilterDiscoveryAndEnforceDirectAndDispatchedWrites(t *testing.T) {
+	for _, lowContext := range []bool{false, true} {
+		t.Run(fmt.Sprint(lowContext), func(t *testing.T) {
+			h := newHarness(t)
+			client, key := h.client(t, identity.Mail)
+			if err := h.store.SetClientPreferences(client.ID, identity.InteractiveUIInherit, lowContext); err != nil {
+				t.Fatal(err)
+			}
+			call := func(name string) map[string]any {
+				params := map[string]any{"name": name, "arguments": map[string]any{"query": "message"}}
+				if lowContext {
+					params = map[string]any{"name": dispatchToolName, "arguments": map[string]any{"tool": name, "arguments": params["arguments"]}}
+				}
+				_, resp := rpc(t, h.endpoint, key, "tools/call", params)
+				return resp
+			}
+			for _, access := range []identity.AccessLevel{identity.AccessReadOnly, identity.AccessFull, identity.AccessReadOnly, identity.AccessOff} {
+				if err := h.store.SetAccess(client.ID, identity.Mail, access); err != nil {
+					t.Fatal(err)
+				}
+				var names []string
+				if lowContext {
+					_, resp := rpc(t, h.endpoint, key, "tools/call", map[string]any{"name": discoverToolName, "arguments": map[string]any{}})
+					_, structured := callResult(t, resp)
+					for _, item := range structured["tools"].([]any) {
+						names = append(names, item.(map[string]any)["name"].(string))
+					}
+				} else {
+					_, resp := rpc(t, h.endpoint, key, "tools/list", map[string]any{})
+					names = toolNames(t, resp)
+				}
+				if slices.Contains(names, "mail_update_read_state") != (access == identity.AccessFull) ||
+					slices.Contains(names, "mail_search_messages") != (access != identity.AccessOff) {
+					t.Fatalf("%s discovery = %v", access, names)
+				}
+				isErr, structured := callResult(t, call("mail_update_read_state"))
+				want := ""
+				if access == identity.AccessReadOnly {
+					want = string(tools.CodeReadOnly)
+				} else if access == identity.AccessOff {
+					want = string(tools.CodeIntegrationDenied)
+				}
+				if isErr != (want != "") || errorCode(structured) != want {
+					t.Fatalf("%s write = %v", access, structured)
+				}
+				isErr, _ = callResult(t, call("mail_search_messages"))
+				if isErr != (access == identity.AccessOff) {
+					t.Fatalf("%s read failed = %v", access, isErr)
+				}
+			}
+			if h.calls["mail_update_read_state"] != 1 {
+				t.Fatalf("write handler ran %d times", h.calls["mail_update_read_state"])
+			}
+		})
+	}
 }
 
 func (h *harness) client(t *testing.T, grants ...identity.Integration) (identity.Client, string) {

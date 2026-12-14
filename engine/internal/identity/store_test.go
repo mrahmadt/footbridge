@@ -2,6 +2,7 @@ package identity
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -380,8 +381,8 @@ func TestVersionOneStoreMigratesWithoutGrantingNewIntegrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenStore(v1) error = %v", err)
 	}
-	if _, err := store.Authorize("old-key", Contacts); err != nil {
-		t.Fatalf("existing grant lost during migration: %v", err)
+	if client, err := store.Authorize("old-key", Contacts); err != nil || client.Access(Contacts) != AccessFull {
+		t.Fatalf("existing full access lost during migration: %v", err)
 	}
 	for _, integration := range AllIntegrations {
 		if integration == Contacts {
@@ -392,8 +393,144 @@ func TestVersionOneStoreMigratesWithoutGrantingNewIntegrations(t *testing.T) {
 		}
 	}
 	persisted, _ := os.ReadFile(path)
-	if !bytes.Contains(persisted, []byte(`"version": 2`)) {
-		t.Fatal("migrated store was not persisted as version 2")
+	if !bytes.Contains(persisted, []byte(`"version": 3`)) {
+		t.Fatal("migrated store was not persisted as version 3")
+	}
+}
+
+func TestReadOnlyAccessSupportsOAuthAndWebhookReadsUntilDisabled(t *testing.T) {
+	store := openTestStore(t)
+	client, _, err := store.CreateClient("Reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetIntegrationEnabled(Mail, true); err != nil {
+		t.Fatal(err)
+	}
+	principal, err := store.OAuthPrincipal(client.ID, client.Generation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, access := range []AccessLevel{AccessReadOnly, AccessFull, AccessOff} {
+		if err := store.SetAccess(client.ID, Mail, access); err != nil {
+			t.Fatal(err)
+		}
+		got, oauthErr := store.AuthorizePrincipal(principal, Mail)
+		deliveryErr := store.ClientAllows(client.ID, Mail)
+		if access == AccessOff {
+			if !errors.Is(oauthErr, ErrIntegrationDenied) || !errors.Is(deliveryErr, ErrIntegrationDenied) {
+				t.Fatalf("off access allowed OAuth or webhooks: %v, %v", oauthErr, deliveryErr)
+			}
+		} else if oauthErr != nil || deliveryErr != nil || got.Access(Mail) != access {
+			t.Fatalf("%s read access: %v, %v, %s", access, oauthErr, deliveryErr, got.Access(Mail))
+		}
+	}
+}
+
+func TestAccessLevelsPersistAndRemainIndependent(t *testing.T) {
+	store := openTestStore(t)
+	client, key, err := store.CreateClient("Reader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, integration := range []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, ICloudDrive} {
+		if client.Access(integration) != AccessOff {
+			t.Fatalf("new client has %s access", integration)
+		}
+		if err := store.SetIntegrationEnabled(integration, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetGrant(client.ID, integration, true); err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.Authorize(key, integration)
+		if err != nil || got.Access(integration) != AccessReadOnly {
+			t.Fatalf("enabled %s = %s, %v", integration, got.Access(integration), err)
+		}
+	}
+	if err := store.SetAccess(client.ID, Calendar, AccessFull); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetICloudDriveShare(client.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, access := range []AccessLevel{AccessFull, AccessReadOnly, AccessOff} {
+		if err := store.SetAccess(client.ID, ICloudDrive, access); err != nil {
+			t.Fatal(err)
+		}
+		got := store.Clients()[0]
+		if got.Access(ICloudDrive) != access || !got.ICloudDriveShare {
+			t.Fatalf("iCloud access/share = %+v", got)
+		}
+	}
+	reopened, err := OpenStore(store.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reopened.Clients()[0]
+	if got.Access(Calendar) != AccessFull || got.Access(Mail) != AccessReadOnly || got.Access(ICloudDrive) != AccessOff {
+		t.Fatalf("reopened access = %+v", got)
+	}
+	got.IntegrationAccess[Mail] = AccessFull
+	if reopened.Clients()[0].Access(Mail) != AccessReadOnly {
+		t.Fatal("caller mutated the stored access map")
+	}
+	other, otherKey, err := reopened.CreateClient("Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reopened.SetAccess(other.ID, Mail, AccessFull); err != nil {
+		t.Fatal(err)
+	}
+	otherAccess, err := reopened.Authorize(otherKey, Mail)
+	if err != nil || otherAccess.Access(Mail) != AccessFull || reopened.Clients()[0].Access(Mail) != AccessReadOnly {
+		t.Fatal("changing one client's access affected another client")
+	}
+	if err := store.SetAccess(client.ID, Mail, "write"); err == nil {
+		t.Fatal("invalid access accepted")
+	}
+	if err := store.SetAccess(client.ID, Shortcuts, AccessReadOnly); err == nil {
+		t.Fatal("read-only Shortcuts accepted")
+	}
+}
+
+func TestV2MigrationPreservesAccessAndICloudSharing(t *testing.T) {
+	for _, write := range []bool{false, true} {
+		store := openTestStore(t)
+		client, _, err := store.CreateClient("Existing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		legacy := store.state
+		legacy.Version = 2
+		record := legacy.Clients[client.ID]
+		record.IntegrationGrants = map[Integration]bool{Mail: true, Calendar: false, ICloudDrive: true}
+		record.ICloudDriveWrite = write
+		record.ICloudDriveShare = true
+		record.ICloudDriveFolders = []string{"/drive/work"}
+		legacy.Clients[client.ID] = record
+		data, err := json.Marshal(legacy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(store.path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			reopened, err := OpenStore(store.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := reopened.Clients()[0]
+			want := AccessReadOnly
+			if write {
+				want = AccessFull
+			}
+			if got.Access(Mail) != AccessFull || got.Access(Calendar) != AccessOff ||
+				got.Access(ICloudDrive) != want || !got.ICloudDriveShare || len(got.ICloudDriveFolders) != 1 {
+				t.Fatalf("migration changed existing permissions: %+v", got)
+			}
+		}
 	}
 }
 

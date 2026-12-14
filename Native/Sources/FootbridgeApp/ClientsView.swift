@@ -103,7 +103,7 @@ private struct ClientRow: View {
                     IntegrationIcon(integration: integration, size: 14)
                         .saturation(model.isIntegrationEnabled(integration) ? 1 : 0)
                         .opacity(model.isIntegrationEnabled(integration) ? 1 : 0.5)
-                        .help(integration.title)
+                        .help("\(integration.title): \(client.access(to: integration).title)")
                 }
             }
             .accessibilityHidden(true)
@@ -124,7 +124,7 @@ private struct ClientRow: View {
     }
 
     private var accessibilityText: String {
-        let grants = client.grantedIntegrations.map(\.title)
+        let grants = client.grantedIntegrations.map { "\($0.title), \(client.access(to: $0).title)" }
         let access = grants.isEmpty ? "no integrations" : ListFormatter.localizedString(byJoining: grants)
         return "\(client.name), \(detail), \(access)"
     }
@@ -183,21 +183,17 @@ private struct ClientDetail: View {
 
             Section {
                 ForEach(Integration.allCases) { integration in
-                    GrantToggle(integration: integration, client: client, model: model)
+                    ClientIntegrationAccessRow(integration: integration, client: client, model: model)
                 }
             } header: {
                 Text("Allowed integrations")
             } footer: {
-                Text("Changes apply to this client's next request, including connections that are already open.")
+                Text("Read Only allows searching and reading, but not changing content or opening it in an app. Full Access also allows supported changes. Changes apply to this client's next request, including connections that are already open.")
             }
 
             if client.isGranted(.icloud_drive) {
                 ICloudDriveFolderSection(
                     folders: client.icloudDriveFolders ?? [],
-                    allowChanges: Binding(
-                        get: { client.icloudDriveWrite ?? false },
-                        set: { model.setICloudDriveWrite($0, for: client) }
-                    ),
                     allowSharing: Binding(
                         get: { client.icloudDriveShare ?? false },
                         set: { model.setICloudDriveShare($0, for: client) }
@@ -319,16 +315,37 @@ private struct ClientDetail: View {
     }
 }
 
-private struct GrantToggle: View {
+struct IntegrationAccessControl<Label: View>: View {
+    let integration: Integration
+    @Binding var access: IntegrationAccess
+    let label: () -> Label
+
+    var body: some View {
+        if integration.supportsAccessLevels {
+            Picker(selection: $access, label: label()) {
+                ForEach(IntegrationAccess.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.menu)
+        } else {
+            Toggle(isOn: Binding(
+                get: { access != .off },
+                set: { access = $0 ? .full : .off }
+            ), label: label)
+            .toggleStyle(.switch)
+        }
+    }
+}
+
+private struct ClientIntegrationAccessRow: View {
     let integration: Integration
     let client: ClientInfo
     @ObservedObject var model: AppModel
 
     var body: some View {
         let globallyEnabled = model.isIntegrationEnabled(integration)
-        Toggle(isOn: Binding(
-            get: { client.isGranted(integration) },
-            set: { model.setGrant(integration, enabled: $0, for: client) }
+        IntegrationAccessControl(integration: integration, access: Binding(
+            get: { client.access(to: integration) },
+            set: { model.setAccess(integration, access: $0, for: client) }
         )) {
             HStack(spacing: 10) {
                 IntegrationIcon(integration: integration, size: 16)
@@ -352,7 +369,6 @@ private struct GrantToggle: View {
                 }
             }
         }
-        .toggleStyle(.switch)
         .disabled(!client.active || model.isMutating)
     }
 }
@@ -378,9 +394,8 @@ private struct NewClientSheet: View {
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var grants: Set<Integration> = []
+    @State private var access: [Integration: IntegrationAccess] = [:]
     @State private var icloudDriveFolders: [String] = []
-    @State private var icloudDriveWrite = false
     @State private var icloudDriveShare = false
     @State private var locationPrecision: LocationPrecision = .precise
 
@@ -394,9 +409,9 @@ private struct NewClientSheet: View {
                 }
                 Section {
                     ForEach(Integration.allCases) { integration in
-                        Toggle(isOn: Binding(
-                            get: { grants.contains(integration) },
-                            set: { if $0 { grants.insert(integration) } else { grants.remove(integration) } }
+                        IntegrationAccessControl(integration: integration, access: Binding(
+                            get: { access[integration] ?? .off },
+                            set: { access[integration] = $0 }
                         )) {
                             HStack(spacing: 10) {
                                 IntegrationIcon(integration: integration, size: 16)
@@ -418,13 +433,12 @@ private struct NewClientSheet: View {
                         Text("Shortcuts is a broad trust grant. A shortcut can reach other apps, files, and network services even when this client is not allowed to use those integrations directly.")
                             .foregroundStyle(Palette.oxideOrange)
                     } else {
-                        Text("Nothing is selected by default. You can change these later.")
+                        Text("All integrations start Off. Read Only is recommended: it lets this client search and read without making changes. Choose Full Access only where changes are needed.")
                     }
                 }
                 if grants.contains(.icloud_drive) {
                     ICloudDriveFolderSection(
                         folders: icloudDriveFolders,
-                        allowChanges: $icloudDriveWrite,
                         allowSharing: $icloudDriveShare,
                         disabled: model.isMutating,
                         onAdd: { url in
@@ -448,9 +462,8 @@ private struct NewClientSheet: View {
                 Button("Create Client") {
                     model.createClient(
                         name: name,
-                        grants: grants,
+                        access: access,
                         icloudDriveFolders: icloudDriveFolders,
-                        icloudDriveWrite: icloudDriveWrite,
                         icloudDriveShare: icloudDriveShare,
                         locationPrecision: locationPrecision
                     )
@@ -468,11 +481,14 @@ private struct NewClientSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return !trimmed.isEmpty && trimmed.utf8.count <= 80
     }
+
+    private var grants: Set<Integration> {
+        Set(access.filter { $0.value != .off }.map(\.key))
+    }
 }
 
 private struct ICloudDriveFolderSection: View {
     let folders: [String]
-    @Binding var allowChanges: Bool
     @Binding var allowSharing: Bool
     let disabled: Bool
     let onAdd: (URL) -> Void
@@ -510,12 +526,11 @@ private struct ICloudDriveFolderSection: View {
                 Button("Add Folder…", action: chooseFolder)
                     .disabled(folders.count >= 32)
             }
-            Toggle("Allow changes", isOn: $allowChanges)
             Toggle("Allow sharing", isOn: $allowSharing)
         } header: {
             Text("iCloud Drive folders")
         } footer: {
-            Text("This client can read and search only these folders and what's inside them. Choose iCloud Drive itself to share all of it, including app folders such as Pages. With Allow changes on, it can also create, upload, rename, move, copy, and move files and folders to the Trash here. When explicitly asked to replace a file, it moves the old file to the Trash first. It can't edit files in place, replace folders or packages, or empty the Trash. With Allow sharing on, it can create public links to files, which anyone who has the link can download until it expires (up to 7 days). Sharing works only while Remote access is on.")
+            Text("This client can read and search only these folders and what's inside them. Choose iCloud Drive itself to share all of it, including app folders such as Pages. With Full Access, it can also create, upload, rename, move, copy, and move files and folders to the Trash here. When explicitly asked to replace a file, it moves the old file to the Trash first. It can't edit files in place, replace folders or packages, or empty the Trash. Allow sharing is separate: even with Read Only access, it lets this client create public links that anyone holding the link can download until expiry (up to 7 days). Sharing works only while Remote access is on.")
         }
         .disabled(disabled)
     }

@@ -123,7 +123,7 @@ func main() {
 		must(err)
 		must(store.SetClientPreferences(client.ID, mode, false))
 		for _, grant := range grants {
-			must(store.SetGrant(client.ID, grant, true))
+			must(store.SetAccess(client.ID, grant, identity.AccessFull))
 		}
 		conf := obj{"mcpServers": obj{"Synthetic": obj{"type": "http", "url": "http://" + listener.Addr().String() + "/mcp", "headers": obj{"Authorization": "Bearer " + key}}}}
 		b, err := json.Marshal(conf)

@@ -77,6 +77,10 @@ jobs:
                    Contents/Resources/Sparkle-LICENSE.txt; do
             test -e "$app/$f" || { echo "missing $f"; exit 1; }
           done
+          for executable in "$app/Contents/MacOS/FootbridgeApp" "$app/Contents/Helpers/footbridge-engine" \
+                            "$app/Contents/Helpers/footbridge-native-bridge" "$app/Contents/Frameworks/Sparkle.framework/Sparkle"; do
+            lipo "$executable" -verify_arch arm64 x86_64
+          done
           "$app/Contents/Helpers/footbridge-engine" version
           codesign --verify --strict --deep "$app"
           if plutil -extract SUFeedURL raw "$app/Contents/Info.plist" >/dev/null 2>&1; then

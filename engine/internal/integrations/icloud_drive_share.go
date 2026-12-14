@@ -41,8 +41,9 @@ func iCloudDriveShareTools(d *Deps) []*tools.Tool {
 	return []*tools.Tool{
 		tools.New(tools.Spec{
 			Name: "icloud_drive_share_file", Integration: identity.ICloudDrive, Title: "Share iCloud Drive file with a public link",
-			Description: "Create a public link to one file up to 1 GB that anyone who has the URL can download, any number of times, until it expires. Default expiry is 30 minutes; set expires_in_minutes up to 10080 (7 days). Use it when the user wants to send a file to someone else or hand it to another service. The link works only through Footbridge's public remote address, so this fails if the request did not arrive that way. Needs Allow sharing. The file is served as it is when downloaded, so later edits show up; use icloud_drive_stop_sharing to withdraw the link early. Cloud-only files start downloading and must be requested again after sync completes.",
-			OpenWorld:   true,
+			Description:        "Create a public link to one file up to 1 GB that anyone who has the URL can download, any number of times, until it expires. Default expiry is 30 minutes; set expires_in_minutes up to 10080 (7 days). Use it when the user wants to send a file to someone else or hand it to another service. The link works only through Footbridge's public remote address, so this fails if the request did not arrive that way. Needs Allow sharing. The file is served as it is when downloaded, so later edits show up; use icloud_drive_stop_sharing to withdraw the link early. Cloud-only files start downloading and must be requested again after sync completes.",
+			OpenWorld:          true,
+			ICloudDriveSharing: true,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveShareInput) (any, error) {
 			id, err := tools.RequireText("item_id", in.ItemID, 4096)
 			if err != nil {
@@ -76,8 +77,9 @@ func iCloudDriveShareTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_stop_sharing", Integration: identity.ICloudDrive, Title: "Stop sharing iCloud Drive file",
-			Description: "Withdraw a public link made by icloud_drive_share_file so it stops working immediately. Only links this client created can be withdrawn. Returns revoked false if the link was unknown or had already expired.",
-			Idempotent:  true,
+			Description:    "Withdraw a public link made by icloud_drive_share_file so it stops working immediately. Only links this client created can be withdrawn. Returns revoked false if the link was unknown or had already expired.",
+			Idempotent:     true,
+			RequiredAccess: identity.AccessReadOnly,
 		}, func(_ context.Context, call tools.Call, in iCloudDriveStopSharingInput) (any, error) {
 			link, err := tools.RequireText("url", in.URL, 4096)
 			if err != nil {

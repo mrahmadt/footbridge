@@ -157,10 +157,11 @@ func (s *Server) opPending(context.Context, json.RawMessage) (any, error) {
 }
 
 type approveParams struct {
-	RequestID string   `json:"request_id"`
-	ClientID  string   `json:"client_id"`
-	Name      string   `json:"name"`
-	Grants    []string `json:"grants"`
+	RequestID string                                        `json:"request_id"`
+	ClientID  string                                        `json:"client_id"`
+	Name      string                                        `json:"name"`
+	Grants    []string                                      `json:"grants"`
+	Access    map[identity.Integration]identity.AccessLevel `json:"access"`
 }
 
 func (s *Server) opApprove(_ context.Context, raw json.RawMessage) (any, error) {
@@ -181,7 +182,7 @@ func (s *Server) opApprove(_ context.Context, raw json.RawMessage) (any, error) 
 	var generation int64
 	created := false
 	if params.ClientID != "" {
-		if len(params.Grants) > 0 {
+		if len(params.Grants) > 0 || len(params.Access) > 0 {
 			return nil, daemon.Invalid("grants apply only when creating a client; change an existing client's apps in Clients")
 		}
 		index := slices.IndexFunc(s.store.Clients(), func(c identity.Client) bool { return c.ID == params.ClientID })
@@ -201,6 +202,14 @@ func (s *Server) opApprove(_ context.Context, raw json.RawMessage) (any, error) 
 				return nil, daemon.Invalid("unknown integration %q", name)
 			}
 			integrations = append(integrations, integration)
+			if _, duplicate := params.Access[integration]; duplicate {
+				return nil, daemon.Invalid("choose either grants or access for %q", integration)
+			}
+		}
+		for integration, access := range params.Access {
+			if err := identity.ValidateAccess(integration, access); err != nil {
+				return nil, daemon.Invalid("%v", err)
+			}
 		}
 		client, _, err := s.store.CreateClient(params.Name)
 		if err != nil {
@@ -209,6 +218,11 @@ func (s *Server) opApprove(_ context.Context, raw json.RawMessage) (any, error) 
 		for _, integration := range integrations {
 			if err := s.store.SetGrant(client.ID, integration, true); err != nil {
 				_ = s.store.DeleteClient(client.ID)
+				return nil, err
+			}
+		}
+		for integration, access := range params.Access {
+			if err := s.store.SetAccess(client.ID, integration, access); err != nil {
 				return nil, err
 			}
 		}

@@ -265,30 +265,28 @@ final class AppModel: ObservableObject {
 
     func createClient(
         name: String,
-        grants: Set<Integration>,
+        access: [Integration: IntegrationAccess],
         icloudDriveFolders: [String] = [],
-        icloudDriveWrite: Bool = false,
         icloudDriveShare: Bool = false,
         locationPrecision: LocationPrecision = .precise
     ) {
         struct Params: Encodable {
             var name: String
-            var grants: [String]
+            var access: [String: IntegrationAccess]
             var icloudDriveFolders: [String]
-            var icloudDriveWrite: Bool
             var icloudDriveShare: Bool
             var locationPrecision: LocationPrecision
         }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let grants = Set(access.filter { $0.value != .off }.map(\.key))
         let folders = grants.contains(.icloud_drive) ? icloudDriveFolders : []
         mutate { engine in
             let issued = try await engine.call(
                 "clients.create",
                 Params(
                     name: trimmed,
-                    grants: Integration.allCases.filter(grants.contains).map(\.rawValue),
+                    access: Dictionary(uniqueKeysWithValues: access.map { ($0.key.rawValue, $0.value) }),
                     icloudDriveFolders: folders,
-                    icloudDriveWrite: grants.contains(.icloud_drive) && icloudDriveWrite,
                     icloudDriveShare: grants.contains(.icloud_drive) && icloudDriveShare,
                     locationPrecision: grants.contains(.location) ? locationPrecision : .precise
                 ),
@@ -329,12 +327,12 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func setGrant(_ integration: Integration, enabled: Bool, for client: ClientInfo) {
-        struct Params: Encodable { var id: String; var integration: String; var enabled: Bool }
+    func setAccess(_ integration: Integration, access: IntegrationAccess, for client: ClientInfo) {
+        struct Params: Encodable { var id: String; var integration: String; var access: IntegrationAccess }
         mutate { engine in
             self.upsert(try await engine.call(
-                "clients.grant",
-                Params(id: client.id, integration: integration.rawValue, enabled: enabled),
+                "clients.access",
+                Params(id: client.id, integration: integration.rawValue, access: access),
                 as: ClientInfo.self
             ))
         }
@@ -453,20 +451,20 @@ final class AppModel: ObservableObject {
     }
 
     enum ConsentTarget {
-        case newClient(name: String, grants: Set<Integration>)
+        case newClient(name: String, access: [Integration: IntegrationAccess])
         case existingClient(id: String)
     }
 
     func approve(_ request: OAuthRequest, as target: ConsentTarget, completion: @escaping (Bool) -> Void) {
-        struct NewParams: Encodable { var requestId: String; var name: String; var grants: [String] }
+        struct NewParams: Encodable { var requestId: String; var name: String; var access: [String: IntegrationAccess] }
         struct LinkParams: Encodable { var requestId: String; var clientId: String }
         mutateReporting(completion) { engine in
             switch target {
-            case .newClient(let name, let grants):
+            case .newClient(let name, let access):
                 try await engine.call("oauth.approve", NewParams(
                     requestId: request.id,
                     name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                    grants: Integration.allCases.filter(grants.contains).map(\.rawValue)
+                    access: Dictionary(uniqueKeysWithValues: access.map { ($0.key.rawValue, $0.value) })
                 ))
             case .existingClient(let id):
                 try await engine.call("oauth.approve", LinkParams(requestId: request.id, clientId: id))
@@ -760,17 +758,6 @@ final class AppModel: ObservableObject {
         var folders = client.icloudDriveFolders ?? []
         folders.removeAll { $0 == path }
         setICloudDriveFolders(folders, for: client)
-    }
-
-    func setICloudDriveWrite(_ enabled: Bool, for client: ClientInfo) {
-        struct Params: Encodable { var id: String; var enabled: Bool }
-        mutate { engine in
-            self.upsert(try await engine.call(
-                "clients.icloud_drive_write",
-                Params(id: client.id, enabled: enabled),
-                as: ClientInfo.self
-            ))
-        }
     }
 
     func setICloudDriveShare(_ enabled: Bool, for client: ClientInfo) {

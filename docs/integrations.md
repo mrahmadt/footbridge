@@ -2,6 +2,8 @@
 
 Footbridge provides 75 tools across eleven integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client.
 
+For Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive, **Read Only** exposes retrieval tools; **Full Access** also permits supported changes and opening items in their apps. Calling a write tool directly or through an interactive card does not bypass this restriction. iCloud Drive public sharing has its own opt-in grant, independent of file write access.
+
 Each tool's full input schema, including every parameter's description and limits, is published through MCP `tools/list` (or `footbridge_discover` in low-context mode). This page describes behavior; the schemas are the reference for parameters.
 
 In the tables below, **Changes data** marks tools that change Apple-app data or send something, and **Interactive** marks tools that also return an MCP Apps card to clients that support it.
@@ -19,6 +21,7 @@ In the tables below, **Changes data** marks tools that change Apple-app data or 
 | Code | Meaning |
 |---|---|
 | `integration_disabled` | The integration is off globally or not granted to this client |
+| `read_only` | The client has Read Only access; the requested action requires Full Access |
 | `permission_required`, `permission_not_requested`, `permission_denied`, `permission_restricted` | A macOS permission is missing; see [Permissions and privacy](permissions-and-privacy.md) |
 | `full_disk_access_required` | Messages or Mail data needs Full Disk Access |
 | `automation_denied` | macOS refused Automation access to the app |
@@ -170,7 +173,7 @@ Requires **Automation** for Shortcuts Events. Shortcuts run through the `shortcu
 
 No separate macOS privacy permission is required. Folders are chosen per client: when iCloud Drive is allowed for a client (in **New Client** or the client's detail in **Settings › Clients**), use **iCloud Drive folders › Add Folder…** to pick iCloud Drive itself or any folder inside it. A client can use only its own folders; another client's selection never applies to it. Choosing iCloud Drive itself shares everything Finder shows there, including app folders such as Pages, Numbers, and Obsidian; app data that Finder hides is never included. Folders outside iCloud Drive and `~/Library/Mobile Documents` itself are refused. At most 32 folders per client; removing a folder revokes access on the client's next request. A client with iCloud Drive allowed but no folders gets `source_unavailable`.
 
-Changes are a separate per-client switch, **Allow changes**, in the same section. It is off by default and for every existing client, so a client can read and search but not change anything until you turn it on. Turning it off applies on the client's next request, including to upload links it already holds.
+Changes require the client's iCloud Drive level to be **Full Access**. **Read Only** permits reading and searching without changing files. Existing clients retain their prior Allow changes setting as Full Access or Read Only. Downgrading applies on the client's next request, including to upload links it already holds; uploads also recheck access after receiving the body and before saving the file.
 
 | Tool | Changes data | What it does |
 |---|---|---|
@@ -205,7 +208,7 @@ Changes follow these rules:
 - **Copies** are limited to 2 GB and 5,000 items, and a copy of a file that isn't downloaded yet starts the download and returns `content_unavailable`.
 - **Upload links** are for files too large to send inline. The client sends the file with one HTTP `PUT` to the link within 10 minutes, on the same Footbridge address it requested the link from. Footbridge checks the destination when it issues the link and again when the file arrives, accepts up to 100 MB, and handles at most two uploads at once (a third gets HTTP 503 with `Retry-After`). The upload is staged in a private folder inside Footbridge's support directory and moved into iCloud Drive; if it fails, the staged file is deleted. A used, expired, or unknown link returns HTTP 401. Links are kept in memory only, so restarting Footbridge invalidates them.
 
-Public share links are a separate per-client switch, **Allow sharing**, which is off by default and independent of Allow changes. With it on, `icloud_drive_share_file` creates a link to one file that anyone who has the URL can open, with no sign-in:
+Public share links are a separate per-client switch, **Allow sharing**, which is off by default and independent of Full Access. It can explicitly permit public links even with Read Only access. With it on, `icloud_drive_share_file` creates a link to one file that anyone who has the URL can open, with no sign-in:
 
 - **It is public.** Treat the URL like the file itself. Anyone it is passed to can download the file as often as they like until it expires, and a download can't be taken back. Use `icloud_drive_stop_sharing` (or turn off Allow sharing for the client, which blocks all of its links on the next request) to stop further downloads.
 - **Expiry is chosen per link.** `expires_in_minutes` is 1 to 10,080 (7 days) and defaults to 30. Share links are saved in Footbridge's support folder, so they survive a restart; only a hash of each link is stored.

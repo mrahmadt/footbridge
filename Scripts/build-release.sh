@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Footbridge release DMG for Apple Silicon.
+# Builds a universal Footbridge release DMG for Apple silicon and Intel.
 #
 #   Scripts/build-release.sh [--unsigned | --skip-notarize | --notarize-app-with-xcode]
 #
@@ -49,7 +49,7 @@ DMG_NOTARY=0
 
 fail() { echo "build-release: $*" >&2; exit 1; }
 
-[ "$(uname -m)" = "arm64" ] || fail "release builds run on Apple Silicon"
+[ "$(uname -s)" = "Darwin" ] || fail "release builds require macOS"
 
 if [ "$UNSIGNED" = 0 ]; then
     IDENTITY=${FOOTBRIDGE_RELEASE_IDENTITY:-}
@@ -70,40 +70,54 @@ fi
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$NATIVE/AppInfo.plist")
 BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$NATIVE/AppInfo.plist")
 MIN_MACOS=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$NATIVE/AppInfo.plist")
+SDK=$(xcrun --sdk macosx --show-sdk-path)
 SUFFIX=""
 [ "$DMG_NOTARY" = 0 ] && SUFFIX="-DMG-NOT-NOTARIZED"
 [ "$APP_NOTARY" = none ] && SUFFIX="-NOT-NOTARIZED"
 [ "$UNSIGNED" = 1 ] && SUFFIX="-UNSIGNED"
-DMG_NAME="Footbridge-$VERSION-arm64$SUFFIX.dmg"
+DMG_NAME="Footbridge-$VERSION-universal$SUFFIX.dmg"
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$DIST"
 APP="$WORK/stage/Footbridge.app"
 
-echo "==> Building native targets"
-swift build --package-path "$NATIVE" --configuration release --arch arm64 --product FootbridgeApp
-swift build --package-path "$NATIVE" --configuration release --arch arm64 --product footbridge-native-bridge
-BIN=$(swift build --package-path "$NATIVE" --configuration release --arch arm64 --show-bin-path)
-
-echo "==> Building engine"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources"
-# Include the target in cgo's flags so cached objects from a newer SDK aren't reused.
-(cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS" \
-    CGO_CFLAGS="$(go env CGO_CFLAGS) -mmacosx-version-min=$MIN_MACOS" \
-    CGO_LDFLAGS="$(go env CGO_LDFLAGS) -mmacosx-version-min=$MIN_MACOS" \
-    GOOS=darwin GOARCH=arm64 go build -trimpath -tags "$ENGINE_TAGS" \
-    -ldflags "-s -w -X main.version=$VERSION" -o "$APP/Contents/Helpers/footbridge-engine" ./engine/cmd/footbridge-engine)
+for arch in arm64 x86_64; do
+    echo "==> Building native targets ($arch)"
+    swift build --package-path "$NATIVE" --configuration release --arch "$arch" --product FootbridgeApp
+    swift build --package-path "$NATIVE" --configuration release --arch "$arch" --product footbridge-native-bridge
+    BIN=$(swift build --package-path "$NATIVE" --configuration release --arch "$arch" --show-bin-path)
+    mkdir -p "$WORK/$arch"
+    cp "$BIN/FootbridgeApp" "$BIN/footbridge-native-bridge" "$WORK/$arch/"
 
-# The remote-access library must not contain its log or network-flow uploaders.
-go version -m "$APP/Contents/Helpers/footbridge-engine" | grep -q -- "-tags=$ENGINE_TAGS" \
-    || fail "engine was built without $ENGINE_TAGS"
-if strings -a "$APP/Contents/Helpers/footbridge-engine" | grep -q "log.tailscale.com"; then
-    fail "engine contains the provider log-upload endpoint"
-fi
+    echo "==> Building engine ($arch)"
+    GO_ARCH=arm64
+    [ "$arch" != x86_64 ] || GO_ARCH=amd64
+    # Keep cgo enabled when cross-compiling, with the same SDK deployment target.
+    (cd "$ROOT" && MACOSX_DEPLOYMENT_TARGET="$MIN_MACOS" \
+        CC="$(xcrun --find clang)" CGO_ENABLED=1 \
+        CGO_CFLAGS="$(go env CGO_CFLAGS) -isysroot \"$SDK\" -arch $arch -mmacosx-version-min=$MIN_MACOS" \
+        CGO_LDFLAGS="$(go env CGO_LDFLAGS) -isysroot \"$SDK\" -arch $arch -mmacosx-version-min=$MIN_MACOS" \
+        GOOS=darwin GOARCH="$GO_ARCH" go build -trimpath -tags "$ENGINE_TAGS" \
+        -ldflags "-s -w -X main.version=$VERSION" -o "$WORK/$arch/footbridge-engine" ./engine/cmd/footbridge-engine)
+
+    # Inspect each Go slice before combining them into a universal executable.
+    go version -m "$WORK/$arch/footbridge-engine" | grep -q -- "-tags=$ENGINE_TAGS" \
+        || fail "$arch engine was built without $ENGINE_TAGS"
+    # Intel retains the log hostname in TLS verification even with uploads omitted.
+    # Check the compiled logging implementation, not that unrelated string.
+    strings -a "$WORK/$arch/footbridge-engine" | grep -q '/logtail/logtail_omit\.go$' \
+        || fail "$arch engine is missing the no-op log uploader"
+    if strings -a "$WORK/$arch/footbridge-engine" | grep -Eq '/logtail/logtail\.go$|/wgengine/netlog/(netlog|record)\.go$'; then
+        fail "$arch engine contains provider log-upload or network-logging code"
+    fi
+done
 
 echo "==> Assembling bundle"
-cp "$BIN/FootbridgeApp" "$APP/Contents/MacOS/FootbridgeApp"
-cp "$BIN/footbridge-native-bridge" "$APP/Contents/Helpers/footbridge-native-bridge"
+lipo -create "$WORK/arm64/FootbridgeApp" "$WORK/x86_64/FootbridgeApp" -output "$APP/Contents/MacOS/FootbridgeApp"
+for helper in footbridge-native-bridge footbridge-engine; do
+    lipo -create "$WORK/arm64/$helper" "$WORK/x86_64/$helper" -output "$APP/Contents/Helpers/$helper"
+done
 cp "$NATIVE/AppInfo.plist" "$APP/Contents/Info.plist"
 SPARKLE_TOOLS="$NATIVE/.build/artifacts/native/Sparkle/bin"
 RELEASES="https://github.com/mrahmadt/footbridge/releases"
@@ -120,15 +134,19 @@ python3 "$ROOT/Scripts/license-inventory.py" \
     --notices "$APP/Contents/Resources/ThirdPartyNotices.txt"
 
 for exe in "$APP/Contents/MacOS/FootbridgeApp" "$APP/Contents/Helpers/footbridge-native-bridge" "$APP/Contents/Helpers/footbridge-engine"; do
-    lipo -archs "$exe" | grep -qx "arm64" || fail "$(basename "$exe") is not an arm64-only binary"
-    actual=$(xcrun vtool -show-build "$exe" | awk '$1 == "minos" {print $2}')
-    [ "$actual" = "$MIN_MACOS" ] || fail "$(basename "$exe") targets macOS $actual, expected $MIN_MACOS"
+    lipo "$exe" -verify_arch arm64 x86_64 || fail "$(basename "$exe") is not universal"
+    for arch in arm64 x86_64; do
+        actual=$(xcrun vtool -arch "$arch" -show-build "$exe" | awk '$1 == "minos" {print $2}')
+        [ "$actual" = "$MIN_MACOS" ] || fail "$(basename "$exe") ($arch) targets macOS $actual, expected $MIN_MACOS"
+    done
 done
 
 echo "==> Signing (identity: $IDENTITY)"
 TIMESTAMP=--timestamp
 [ "$UNSIGNED" = 0 ] || TIMESTAMP=--timestamp=none
 sh "$ROOT/Scripts/embed-sparkle.sh" "$BIN" "$APP" "$IDENTITY" "$TIMESTAMP"
+lipo "$APP/Contents/Frameworks/Sparkle.framework/Sparkle" -verify_arch arm64 x86_64 \
+    || fail "Sparkle does not support both release architectures"
 if [ "$UNSIGNED" = 1 ]; then
     codesign --force --sign - "$APP/Contents/Helpers/footbridge-native-bridge"
     codesign --force --sign - "$APP/Contents/Helpers/footbridge-engine"
@@ -189,7 +207,7 @@ with open(archive_info, "wb") as f:
         "SchemeName": "Footbridge",
         "ApplicationProperties": {
             "ApplicationPath": "Applications/Footbridge.app",
-            "Architectures": ["arm64"],
+            "Architectures": ["arm64", "x86_64"],
             "CFBundleIdentifier": bundle_id,
             "CFBundleShortVersionString": version,
             "CFBundleVersion": build,

@@ -26,6 +26,12 @@ cp "$root/docs/images/logo-512.png" "$stage/icon.png"
 sed "s/\"version\": \"[^\"]*\"/\"version\": \"$version\"/" "$root/integrations/mcpb/manifest.json" > "$stage/manifest.json"
 
 npx -y @anthropic-ai/mcpb@2.1.2 validate "$stage/manifest.json"
-bundle="$out/footbridge-$version-darwin-arm64.mcpb"
+architectures=$(lipo -archs "$engine")
+case "$architectures" in
+    "arm64 x86_64" | "x86_64 arm64") architecture=universal ;;
+    arm64 | x86_64) architecture="$architectures" ;;
+    *) echo "unsupported relay architectures: $architectures" >&2; exit 1 ;;
+esac
+bundle="$out/footbridge-$version-darwin-$architecture.mcpb"
 npx -y @anthropic-ai/mcpb@2.1.2 pack "$stage" "$bundle"
 shasum -a 256 "$bundle"

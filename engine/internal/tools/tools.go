@@ -31,10 +31,31 @@ type Spec struct {
 	Destructive bool
 	Idempotent  bool
 	OpenWorld   bool
+	// ICloudDriveSharing uses the separate public-sharing grant, not file write access.
+	ICloudDriveSharing bool
+	// RequiredAccess overrides the write default for independently gated link actions.
+	RequiredAccess identity.AccessLevel
 	// UIResource is the MCP Apps resource URI rendered for this tool's result.
 	UIResource string
 	// Enums constrains top-level string (or string-array) properties.
 	Enums map[string][]string
+}
+
+// CheckAccess checks operation permissions after integration authorization.
+func (s Spec) CheckAccess(client identity.Client) error {
+	if client.Access(s.Integration) == identity.AccessOff {
+		return &Error{Code: CodeIntegrationDenied, Message: "this client is not allowed to use the " + string(s.Integration) + " integration"}
+	}
+	if s.ICloudDriveSharing {
+		if s.Integration != identity.ICloudDrive || !client.ICloudDriveShare {
+			return &Error{Code: CodePermissionDenied, Message: "this client is not allowed to share iCloud Drive files publicly; enable Allow sharing in Footbridge Settings > Clients"}
+		}
+		return nil
+	}
+	if !s.ReadOnly && s.RequiredAccess != identity.AccessReadOnly && client.Access(s.Integration) != identity.AccessFull {
+		return &Error{Code: CodeReadOnly, Message: "this client has Read Only access to " + string(s.Integration) + "; choose Full Access in Footbridge Settings > Clients to allow changes"}
+	}
+	return nil
 }
 
 // Tool is a registered, executable tool.
@@ -154,10 +175,10 @@ func (r *Registry) All() []*Tool {
 }
 
 // Visible returns tools whose integration is in allowed.
-func (r *Registry) Visible(allowed map[identity.Integration]bool) []*Tool {
+func (r *Registry) Visible(allowed map[identity.Integration]bool, client identity.Client) []*Tool {
 	var visible []*Tool
 	for _, tool := range r.All() {
-		if allowed[tool.Integration] {
+		if allowed[tool.Integration] && tool.CheckAccess(client) == nil {
 			visible = append(visible, tool)
 		}
 	}
@@ -202,6 +223,10 @@ func (e *Executor) Execute(ctx context.Context, principal identity.Principal, na
 		e.audit(principal, name, tool.Integration, string(CodeIntegrationDenied), via)
 		return nil, &Error{Code: CodeIntegrationDenied, Message: "this client is not allowed to use the " + string(tool.Integration) + " integration"}
 	}
+	if err := tool.CheckAccess(client); err != nil {
+		e.audit(principal, name, tool.Integration, string(AsError(err).Code), via)
+		return nil, err
+	}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		raw = json.RawMessage("{}")
@@ -229,7 +254,11 @@ func (e *Executor) Execute(ctx context.Context, principal identity.Principal, na
 		e.audit(principal, name, tool.Integration, string(structured.Code), via)
 		return nil, structured
 	}
-	if _, err := e.Store.AuthorizePrincipal(principal, tool.Integration); err != nil {
+	current, accessErr := e.Store.AuthorizePrincipal(principal, tool.Integration)
+	if accessErr == nil {
+		accessErr = tool.CheckAccess(current)
+	}
+	if accessErr != nil {
 		// Access changed while the tool ran. Withhold the result; a write may already be committed.
 		e.audit(principal, name, tool.Integration, string(CodeIntegrationDenied), via)
 		message := "access to the " + string(tool.Integration) + " integration was removed while this request ran; no result is returned"

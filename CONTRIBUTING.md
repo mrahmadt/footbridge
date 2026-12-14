@@ -15,7 +15,7 @@ Thanks for helping. This guide covers building, testing, and the rules every cha
 
 ## Requirements
 
-- A Mac with Apple silicon running macOS 14 or later.
+- An Apple silicon or Intel Mac running macOS 14 or later.
 - Xcode 15 or later. Development and CI currently use Xcode 26.
 - Go 1.27.4 or later. Use the `toolchain` version in `go.mod` for release builds and license-inventory checks; the generated inventory records the compiler version.
 - Python 3, for the license inventory.
@@ -50,7 +50,7 @@ macOS ties privacy permissions to the code signature. The script signs with `FOO
 Scripts/build-release.sh --unsigned
 ```
 
-This builds an ad-hoc signed disk image in `dist/` for testing. Its name ends in `UNSIGNED` and it isn't for distribution. A release build needs a Developer ID Application identity in `FOOTBRIDGE_RELEASE_IDENTITY` and a notarytool keychain profile in `FOOTBRIDGE_NOTARY_PROFILE`; see the comments at the top of the script. `--notarize-app-with-xcode` notarizes the app through the Apple account signed in to Xcode instead; without a notary profile the disk image stays unnotarized and its name ends in `DMG-NOT-NOTARIZED`. Never commit credentials or print them in logs.
+This builds an ad-hoc signed universal disk image in `dist/` for testing, with native arm64 and x86_64 slices in the app and both helpers. Its name ends in `UNSIGNED` and it isn't for distribution. The build Mac needs an Xcode SDK supporting both architectures. A release build needs a Developer ID Application identity in `FOOTBRIDGE_RELEASE_IDENTITY` and a notarytool keychain profile in `FOOTBRIDGE_NOTARY_PROFILE`; see the comments at the top of the script. `--notarize-app-with-xcode` notarizes the app through the Apple account signed in to Xcode instead; without a notary profile the disk image stays unnotarized and its name ends in `DMG-NOT-NOTARIZED`. Never commit credentials or print them in logs.
 
 The application icon is drawn by `Scripts/make-app-icon.swift`. After changing the drawing, run `swift Scripts/make-app-icon.swift` and commit the regenerated `Native/Resources/AppIcon.icns`. The menu-bar glyph in `Native/Sources/FootbridgeApp/MenuBarIcon.swift` draws the same bridge and keystone shapes; update it when the mark changes.
 
@@ -58,7 +58,7 @@ The application icon is drawn by `Scripts/make-app-icon.swift`. After changing t
 
 1. Once on the release Mac, run `swift build --package-path Native` and `Native/.build/artifacts/native/Sparkle/bin/generate_keys --account dev.footbridge.Footbridge`. Keep the private Ed25519 key in Keychain and back it up securely. Do not commit it. The release builder reads the public key for the app; the Sparkle tools use the private key for signing.
 2. Set `CFBundleShortVersionString` (`X.Y.Z`) and **increase `CFBundleVersion`** in `Native/AppInfo.plist`. About displays both; Sparkle compares build numbers. Run the signed, notarized release build. Only that build embeds the feed URL and public key before signing, and generates `dist/appcast.xml` against the final stapled DMG.
-3. Attach `appcast.xml`, `Footbridge-X.Y.Z-arm64.dmg`, and its checksum to **the same draft GitHub Release** with tag `vX.Y.Z`. Publish as **Latest** only once all assets are attached. The app requests `https://github.com/mrahmadt/footbridge/releases/latest/download/appcast.xml`; the signed feed points to the immutable tag's DMG. Both must be publicly readable without credentials. Never edit the generated XML or replace the DMG after signing.
+3. Attach `appcast.xml`, `Footbridge-X.Y.Z-universal.dmg`, and its checksum to **the same draft GitHub Release** with tag `vX.Y.Z`. Publish as **Latest** only once all assets are attached. The app requests `https://github.com/mrahmadt/footbridge/releases/latest/download/appcast.xml`; the signed feed points to the immutable tag's DMG. Both must be publicly readable without credentials. Never edit the generated XML or replace the DMG after signing.
 4. For MCP directories, pack the relay from the notarized app with `Scripts/package-mcpb.sh /path/to/Footbridge.app`, attach the `.mcpb` to the release, then update `version`, the bundle URL, and `fileSha256` in `server.json` and the versions in `gemini-extension.json` and `integrations/`, and run the **Publish to the MCP Registry** workflow.
 
 Ad-hoc, development, and non-notarized disk images are notice-only. They never generate a publishable update feed. To exercise installation locally without a production key or changing an installed Footbridge, run `swift build --package-path Native` followed by `python3 Scripts/tests/signed-update.py`.
@@ -82,7 +82,7 @@ CI fails if `THIRD_PARTY_LICENSES.md` is out of date. Update `NOTICE` when a dep
 - **Never retry a write automatically** after a timeout or an unknown outcome.
 - **Pass values to scripts as parameters**, never by building script text from client input. Don't add tools that run arbitrary scripts or shell commands.
 - **Don't log content or secrets.** Logs and audit records hold metadata only: no message text, keys, tokens, or attachment contents.
-- **Keep the app-level grant model.** Grants are per integration, not per action.
+- **Keep the integration-level grant model.** Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive use Off, Read Only, or Full Access per client, not individual action toggles. New grants default to Read Only. Classify read-only tools accurately and enforce write access in the engine; MCP annotations alone are not authorization. iCloud Drive folders and public sharing remain separate restrictions.
 - **Request only needed permissions.** Don't add Accessibility, Screen Recording, or similar permissions.
 - **Write your own code.** Contributions must be your own work or properly licensed, and must keep required license notices. Don't copy code, text, or assets from other products.
 - **Use synthetic test data.** Fixtures and test evidence must never contain real personal data or credentials.

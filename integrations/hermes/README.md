@@ -6,7 +6,7 @@ This is a portable Agent Plugins v1 package: `mcp.json` registers the Footbridge
 
 ## Install
 
-1. Install Footbridge on an Apple silicon Mac running macOS 14 or later. Download it from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest), drag it to Applications, and open it. Footbridge must be running.
+1. Install Footbridge on an Apple silicon or Intel Mac running macOS 14 or later. Download it from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest), drag it to Applications, and open it. Footbridge must be running.
 2. In Footbridge, open **Settings > Permissions** and allow the macOS permissions for the apps you plan to use.
 3. In **Settings > Clients**, choose **New Client...**, name it `Hermes`, and switch on only the apps Hermes may use. Copy the key. It is shown once.
 4. Add the key to `~/.hermes/.env`:

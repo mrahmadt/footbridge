@@ -16,7 +16,7 @@ import (
 )
 
 // Version is reported to MCP clients.
-var Version = "0.1.0"
+var Version = "0.2.0"
 
 const (
 	uiExtension      = "io.modelcontextprotocol/ui"
@@ -87,6 +87,10 @@ func (s *Server) ForPrincipal(principal identity.Principal) *mcp.Server {
 	if err != nil {
 		allowed = map[identity.Integration]bool{}
 	}
+	client, err := s.Store.VerifyPrincipal(principal)
+	if err != nil {
+		client = identity.Client{}
+	}
 	view, err := s.Store.ClientView(principal)
 	if err != nil {
 		view = identity.ClientView{}
@@ -122,7 +126,7 @@ func (s *Server) ForPrincipal(principal identity.Principal) *mcp.Server {
 	}
 
 	uiResources := map[string]bool{}
-	for _, tool := range s.Executor.Registry.Visible(allowed) {
+	for _, tool := range s.Executor.Registry.Visible(allowed, client) {
 		definition := mcpTool(tool)
 		if interactive && tool.UIResource != "" {
 			if _, ok := s.UI.Lookup(tool.UIResource); ok {
@@ -334,6 +338,10 @@ func (s *Server) addLowContextTools(server *mcp.Server) {
 		if err != nil {
 			return errorResult(&tools.Error{Code: tools.CodeUnauthorized, Message: "client credential is no longer valid"}), nil, nil
 		}
+		client, err := s.Store.VerifyPrincipal(principal)
+		if err != nil {
+			return errorResult(&tools.Error{Code: tools.CodeUnauthorized, Message: "client credential is no longer valid"}), nil, nil
+		}
 		if len(input.Names) > 64 {
 			return errorResult(tools.Invalid("at most 64 names may be requested")), nil, nil
 		}
@@ -347,7 +355,7 @@ func (s *Server) addLowContextTools(server *mcp.Server) {
 		}
 		query := strings.Fields(strings.ToLower(input.Query))
 		found := []discoveredTool{}
-		for _, tool := range s.Executor.Registry.Visible(allowed) {
+		for _, tool := range s.Executor.Registry.Visible(allowed, client) {
 			if input.Integration != "" && string(tool.Integration) != strings.ToLower(input.Integration) {
 				continue
 			}

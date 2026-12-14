@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mrahmadt/footbridge/engine/internal/identity"
 	"github.com/mrahmadt/footbridge/engine/internal/native"
 )
 
@@ -26,6 +27,38 @@ type countingBridge struct{ calls atomic.Int64 }
 func (b *countingBridge) Call(_ context.Context, op string, _ any, out any, _ ...native.Option) error {
 	b.calls.Add(1)
 	return json.Unmarshal([]byte(`{"items":[],"has_more":false}`), out)
+}
+
+func TestClientAccessControlValidatesAndAppliesLevels(t *testing.T) {
+	d, control := startDaemon(t, supportDir(t), &countingBridge{})
+	var changes atomic.Int32
+	d.OnAuthorizationChanged(func() { changes.Add(1) })
+	for _, access := range []map[string]string{{"mail": "write"}, {"unknown": "full"}, {"shortcuts": "read_only"}} {
+		if _, failure := control.call("clients.create", map[string]any{"name": "Invalid", "access": access}); failure == nil || failure["code"] != "invalid" {
+			t.Fatalf("invalid access accepted: %v", failure)
+		}
+	}
+	if len(d.store.Clients()) != 0 {
+		t.Fatal("invalid access created a client")
+	}
+	created := control.mustCall("clients.create", map[string]any{
+		"name": "Mixed", "access": map[string]string{"mail": "read_only", "calendar": "full", "icloud_drive": "full"},
+		"icloud_drive_share": true,
+	})
+	id := created["client"].(map[string]any)["id"].(string)
+	client := d.store.Clients()[0]
+	if client.Access(identity.Mail) != identity.AccessReadOnly || client.Access(identity.Calendar) != identity.AccessFull ||
+		client.Access(identity.ICloudDrive) != identity.AccessFull || !client.ICloudDriveShare {
+		t.Fatalf("created access = %+v", client)
+	}
+	control.mustCall("clients.access", map[string]any{"id": id, "integration": "icloud_drive", "access": "read_only"})
+	if got := d.store.Clients()[0]; got.Access(identity.ICloudDrive) != identity.AccessReadOnly || !got.ICloudDriveShare {
+		t.Fatalf("downgrade changed sharing: %+v", got)
+	}
+	control.mustCall("clients.access", map[string]any{"id": id, "integration": "mail", "access": "off"})
+	if changes.Load() != 2 || d.store.Clients()[0].Access(identity.Mail) != identity.AccessOff {
+		t.Fatal("access update did not notify background authorization checks")
+	}
 }
 
 type controlClient struct {

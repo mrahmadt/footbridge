@@ -2,19 +2,19 @@
 
 ## Requirements
 
-- A Mac with Apple silicon (M1 or later). Intel Macs are not supported yet.
+- An Apple silicon (M1 or later) or Intel Mac.
 - macOS 14 Sonoma or later.
-- About 60 MB of free disk space.
+- About 100 MB for the app, plus space for downloads and updates.
 
 You don't need Xcode, Homebrew, Node, Python, or Go. The app includes everything it runs.
 
 ## Install
 
-1. Download `Footbridge-<version>-arm64.dmg` from the project's [GitHub Releases](https://github.com/mrahmadt/footbridge/releases/latest) page.
+1. Download `Footbridge-<version>-universal.dmg` from the project's [GitHub Releases](https://github.com/mrahmadt/footbridge/releases/latest) page. It includes native Apple silicon and Intel versions of the app and its helpers.
 2. Optionally, check the download against the published `.sha256` file:
 
    ```sh
-   shasum -a 256 -c Footbridge-<version>-arm64.dmg.sha256
+   shasum -a 256 -c Footbridge-<version>-universal.dmg.sha256
    ```
 
 3. Open the DMG and drag **Footbridge** to the **Applications** folder.

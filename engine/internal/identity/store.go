@@ -37,6 +37,39 @@ const (
 // AllIntegrations lists every integration in display order.
 var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location, Weather}
 
+type AccessLevel string
+
+const (
+	AccessOff      AccessLevel = "off"
+	AccessReadOnly AccessLevel = "read_only"
+	AccessFull     AccessLevel = "full"
+)
+
+func (i Integration) SupportsAccessLevels() bool {
+	switch i {
+	case Messages, Mail, Calendar, Reminders, Notes, Contacts, ICloudDrive:
+		return true
+	default:
+		return false
+	}
+}
+
+func ValidateAccess(integration Integration, access AccessLevel) error {
+	if !knownIntegration(integration) {
+		return ErrUnknownIntegration
+	}
+	switch access {
+	case AccessOff, AccessFull:
+	case AccessReadOnly:
+		if !integration.SupportsAccessLevels() {
+			return errors.New("this integration does not support read-only access")
+		}
+	default:
+		return errors.New("access must be off, read_only, or full")
+	}
+	return nil
+}
+
 type InteractiveUIPreference string
 
 const (
@@ -69,17 +102,20 @@ var (
 	ErrClientRevoked      = errors.New("client credential revoked")
 )
 
-const stateVersion = 2
+const stateVersion = 3
 
 type Client struct {
-	ID                string                  `json:"id"`
-	Name              string                  `json:"name"`
-	CreatedAt         time.Time               `json:"created_at"`
-	Active            bool                    `json:"active"`
-	IntegrationGrants map[Integration]bool    `json:"integration_grants"`
-	InteractiveUI     InteractiveUIPreference `json:"interactive_ui"`
-	LowContext        bool                    `json:"low_context"`
-	Generation        int64                   `json:"generation"`
+	ID                string               `json:"id"`
+	Name              string               `json:"name"`
+	CreatedAt         time.Time            `json:"created_at"`
+	Active            bool                 `json:"active"`
+	IntegrationGrants map[Integration]bool `json:"integration_grants"`
+	// IntegrationAccess refines enabled grants. iCloud Drive uses its existing
+	// write flag so folder changes and public sharing remain independent.
+	IntegrationAccess map[Integration]AccessLevel `json:"integration_access,omitempty"`
+	InteractiveUI     InteractiveUIPreference     `json:"interactive_ui"`
+	LowContext        bool                        `json:"low_context"`
+	Generation        int64                       `json:"generation"`
 	// ICloudDriveFolders are the folders this client may read through the
 	// iCloud Drive integration. Empty means none.
 	ICloudDriveFolders []string `json:"icloud_drive_folders,omitempty"`
@@ -91,6 +127,25 @@ type Client struct {
 	ICloudDriveShare bool `json:"icloud_drive_share,omitempty"`
 	// LocationPrecision is precise unless the owner chose approximate.
 	LocationPrecision LocationPrecision `json:"location_precision,omitempty"`
+}
+
+func (c Client) Access(integration Integration) AccessLevel {
+	if !c.IntegrationGrants[integration] {
+		return AccessOff
+	}
+	if integration == ICloudDrive {
+		if c.ICloudDriveWrite {
+			return AccessFull
+		}
+		return AccessReadOnly
+	}
+	if !integration.SupportsAccessLevels() {
+		return AccessFull
+	}
+	if c.IntegrationAccess[integration] == AccessFull {
+		return AccessFull
+	}
+	return AccessReadOnly
 }
 
 // EffectiveLocationPrecision returns the precision the Location integration
@@ -213,6 +268,19 @@ func OpenStore(path string) (*Store, error) {
 		store.state = migrateV1(store.state)
 		migrated = true
 	}
+	if store.state.Version == 2 {
+		store.state.Version = stateVersion
+		for id, record := range store.state.Clients {
+			record.IntegrationAccess = map[Integration]AccessLevel{}
+			for integration, enabled := range record.IntegrationGrants {
+				if enabled && integration.SupportsAccessLevels() && integration != ICloudDrive {
+					record.IntegrationAccess[integration] = AccessFull
+				}
+			}
+			store.state.Clients[id] = record
+		}
+		migrated = true
+	}
 	if err := validateState(store.state); err != nil {
 		return nil, fmt.Errorf("validate client store: %w", err)
 	}
@@ -225,7 +293,7 @@ func OpenStore(path string) (*Store, error) {
 }
 
 func migrateV1(state persistedState) persistedState {
-	state.Version = stateVersion
+	state.Version = 2
 	if state.EnabledIntegrations == nil {
 		state.EnabledIntegrations = map[Integration]bool{}
 	}
@@ -332,7 +400,41 @@ func (s *Store) SetGrant(clientID string, integration Integration, enabled bool)
 		if record.IntegrationGrants == nil {
 			record.IntegrationGrants = map[Integration]bool{}
 		}
+		if enabled && !record.IntegrationGrants[integration] && integration.SupportsAccessLevels() {
+			if record.IntegrationAccess == nil {
+				record.IntegrationAccess = map[Integration]AccessLevel{}
+			}
+			if integration != ICloudDrive {
+				record.IntegrationAccess[integration] = AccessReadOnly
+			}
+		}
 		record.IntegrationGrants[integration] = enabled
+		state.Clients[clientID] = record
+		return nil
+	})
+}
+
+func (s *Store) SetAccess(clientID string, integration Integration, access AccessLevel) error {
+	if err := ValidateAccess(integration, access); err != nil {
+		return err
+	}
+	return s.update(func(state *persistedState) error {
+		record, ok := state.Clients[clientID]
+		if !ok {
+			return ErrClientNotFound
+		}
+		if record.IntegrationGrants == nil {
+			record.IntegrationGrants = map[Integration]bool{}
+		}
+		record.IntegrationGrants[integration] = access != AccessOff
+		if integration == ICloudDrive {
+			record.ICloudDriveWrite = access == AccessFull
+		} else if integration.SupportsAccessLevels() {
+			if record.IntegrationAccess == nil {
+				record.IntegrationAccess = map[Integration]AccessLevel{}
+			}
+			record.IntegrationAccess[integration] = access
+		}
 		state.Clients[clientID] = record
 		return nil
 	})
@@ -798,6 +900,17 @@ func validateState(state persistedState) error {
 			if !knownIntegration(integration) {
 				return ErrUnknownIntegration
 			}
+			for integration, access := range record.IntegrationAccess {
+				if err := ValidateAccess(integration, access); err != nil {
+					return err
+				}
+				if !integration.SupportsAccessLevels() || integration == ICloudDrive {
+					return errors.New("client store contains an unsupported access override")
+				}
+				if record.IntegrationGrants[integration] && access == AccessOff {
+					return errors.New("client store contains an enabled grant with off access")
+				}
+			}
 		}
 		switch record.InteractiveUI {
 		case InteractiveUIInherit, InteractiveUIOn, InteractiveUIOff:
@@ -828,6 +941,10 @@ func cloneClient(client Client) Client {
 	copy.IntegrationGrants = make(map[Integration]bool, len(client.IntegrationGrants))
 	for integration, enabled := range client.IntegrationGrants {
 		copy.IntegrationGrants[integration] = enabled
+	}
+	copy.IntegrationAccess = make(map[Integration]AccessLevel, len(client.IntegrationAccess))
+	for integration, access := range client.IntegrationAccess {
+		copy.IntegrationAccess[integration] = access
 	}
 	copy.ICloudDriveFolders = append([]string(nil), client.ICloudDriveFolders...)
 	return copy

@@ -229,6 +229,7 @@ func (d *Daemon) OnClientRemoved(fn func(clientID string)) {
 // authorizationOps change which clients may use which integrations.
 var authorizationOps = map[string]bool{
 	"clients.revoke": true, "clients.delete": true, "clients.grant": true, "integrations.set": true,
+	"clients.access": true,
 }
 
 // OnAuthorizationChanged registers a callback run after any control operation
@@ -337,12 +338,13 @@ func (d *Daemon) registerCoreOps() {
 	})
 	d.RegisterOp("clients.create", func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
-			Name               string                     `json:"name"`
-			Grants             []identity.Integration     `json:"grants"`
-			ICloudDriveFolders []string                   `json:"icloud_drive_folders"`
-			ICloudDriveWrite   bool                       `json:"icloud_drive_write"`
-			ICloudDriveShare   bool                       `json:"icloud_drive_share"`
-			LocationPrecision  identity.LocationPrecision `json:"location_precision"`
+			Name               string                                        `json:"name"`
+			Grants             []identity.Integration                        `json:"grants"`
+			Access             map[identity.Integration]identity.AccessLevel `json:"access"`
+			ICloudDriveFolders []string                                      `json:"icloud_drive_folders"`
+			ICloudDriveWrite   bool                                          `json:"icloud_drive_write"`
+			ICloudDriveShare   bool                                          `json:"icloud_drive_share"`
+			LocationPrecision  identity.LocationPrecision                    `json:"location_precision"`
 		}
 		if err := Decode(raw, &in); err != nil {
 			return nil, err
@@ -351,6 +353,17 @@ func (d *Daemon) registerCoreOps() {
 			if _, err := identity.ParseIntegration(string(grant)); err != nil {
 				return nil, Invalid("unknown integration %q", grant)
 			}
+			if _, duplicate := in.Access[grant]; duplicate {
+				return nil, Invalid("choose either grants or access for %q", grant)
+			}
+		}
+		for integration, access := range in.Access {
+			if err := identity.ValidateAccess(integration, access); err != nil {
+				return nil, Invalid("%v", err)
+			}
+		}
+		if _, explicit := in.Access[identity.ICloudDrive]; explicit && in.ICloudDriveWrite {
+			return nil, Invalid("choose either iCloud Drive access or icloud_drive_write")
 		}
 		folders, err := canonicalICloudDriveFolders(in.ICloudDriveFolders)
 		if err != nil {
@@ -368,6 +381,11 @@ func (d *Daemon) registerCoreOps() {
 		}
 		for _, grant := range in.Grants {
 			if err := d.store.SetGrant(client.ID, grant, true); err != nil {
+				return nil, err
+			}
+		}
+		for integration, access := range in.Access {
+			if err := d.store.SetAccess(client.ID, integration, access); err != nil {
 				return nil, err
 			}
 		}
@@ -456,6 +474,23 @@ func (d *Daemon) registerCoreOps() {
 			return nil, err
 		}
 		if err := d.store.SetGrant(in.ID, in.Integration, in.Enabled); err != nil {
+			return nil, err
+		}
+		return d.findClient(in.ID)
+	})
+	d.RegisterOp("clients.access", func(_ context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID          string               `json:"id"`
+			Integration identity.Integration `json:"integration"`
+			Access      identity.AccessLevel `json:"access"`
+		}
+		if err := Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := identity.ValidateAccess(in.Integration, in.Access); err != nil {
+			return nil, Invalid("%v", err)
+		}
+		if err := d.store.SetAccess(in.ID, in.Integration, in.Access); err != nil {
 			return nil, err
 		}
 		return d.findClient(in.ID)

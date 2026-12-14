@@ -288,7 +288,7 @@ func TestServeAndStdioEnforceClientIdentityEndToEnd(t *testing.T) {
 	for _, tool := range tools {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "contacts_create,contacts_get_all,contacts_search,contacts_update" {
+	if strings.Join(names, ",") != "contacts_get_all,contacts_search" {
 		t.Fatalf("stdio client sees %v", names)
 	}
 	s.send(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"mail_search_messages","arguments":{"query":"x"}}}`)
@@ -298,8 +298,28 @@ func TestServeAndStdioEnforceClientIdentityEndToEnd(t *testing.T) {
 		t.Fatalf("ungranted call over stdio = %v", denied)
 	}
 
-	control("clients.revoke", map[string]any{"id": client["id"]})
+	control("clients.access", map[string]any{"id": client["id"], "integration": "contacts", "access": "full"})
 	s.send(`{"jsonrpc":"2.0","id":4,"method":"tools/list"}`)
+	listed = s.next()
+	result, _ = listed["result"].(map[string]any)
+	tools, _ = result["tools"].([]any)
+	names = nil
+	for _, tool := range tools {
+		names = append(names, tool.(map[string]any)["name"].(string))
+	}
+	if strings.Join(names, ",") != "contacts_create,contacts_get_all,contacts_search,contacts_update" {
+		t.Fatalf("full-access stdio client sees %v", names)
+	}
+	control("clients.access", map[string]any{"id": client["id"], "integration": "contacts", "access": "read_only"})
+	s.send(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"contacts_create","arguments":{}}}`)
+	denied = s.next()
+	callResult, _ = denied["result"].(map[string]any)
+	if callResult["isError"] != true || !strings.Contains(string(mustJSON(t, callResult)), "read_only") {
+		t.Fatalf("write after downgrade over stdio = %v", denied)
+	}
+
+	control("clients.revoke", map[string]any{"id": client["id"]})
+	s.send(`{"jsonrpc":"2.0","id":6,"method":"tools/list"}`)
 	if got := s.next(); errorCode(got) != codeUnauthorized {
 		t.Fatalf("revoked client over stdio = %v", got)
 	}

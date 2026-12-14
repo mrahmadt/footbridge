@@ -93,11 +93,11 @@ The four cards, shown with sample data. [Tested clients](docs/clients.md#tested-
 
 ## You stay in control
 
-- **Per-client access:** a new client can't use any app until you switch apps on for it. You can change its apps, rotate its key, or revoke it at any time.
+- **Per-client access:** each integration starts Off. Choose Read Only or Full Access for Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive. You can change access, rotate the client's key, or revoke it at any time.
 - **Global off switch:** turning an integration off in Settings blocks it for every client.
 - **Drafts first:** Mail saves new messages, replies, and forwards to Drafts unless the assistant is told to send.
 - **Recoverable deletes:** deleted mail and files go to the Trash, and deleted notes go to Recently Deleted. Deleting a reminder or cancelling an event is permanent.
-- **Folder limits:** iCloud Drive access covers only the folders you pick. It is read-only until you turn on Allow changes for a client, and public share links need a second switch, Allow sharing.
+- **Folder limits:** iCloud Drive access covers only the folders you pick. Changes require Full Access; public links require the separate Allow sharing switch, even with Read Only access.
 - **No remote control:** Footbridge doesn't move the mouse, type, take screenshots, or run arbitrary scripts. It uses Apple's frameworks, the apps' own scripting interfaces, and read-only access to the Messages and Mail databases.
 - **Local data:** your data stays on your Mac unless it goes to an assistant you authorized, a webhook you set up, or remote access you turned on. Maps and Weather requests go to Apple to be answered.
 
@@ -119,14 +119,14 @@ Every request needs the client's key or an OAuth sign-in that you approve on the
 
 ## Requirements
 
-- A Mac with Apple silicon running macOS 14 Sonoma or later.
+- An Apple silicon or Intel Mac running macOS 14 Sonoma or later.
 - The Apple apps you want to use, set up with your accounts.
 - For SMS, an iPhone with **Text Message Forwarding** turned on for this Mac.
 - For public remote access, a Tailscale account.
 
 ## Install
 
-1. Download `Footbridge-0.1.0-arm64.dmg` from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest).
+1. Download `Footbridge-0.2.0-universal.dmg` from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest). The same app runs natively on Apple silicon and Intel.
 2. Open it and drag **Footbridge** to **Applications**.
 3. Open Footbridge from Applications.
 
@@ -164,7 +164,7 @@ open ~/Applications/Footbridge.app
 | Webhooks, schema, and receiver examples | [docs/webhooks/README.md](docs/webhooks/README.md) |
 | Troubleshooting | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | Known limitations | [docs/known-limitations.md](docs/known-limitations.md) |
-| Release notes | [docs/release-notes/0.1.0.md](docs/release-notes/0.1.0.md) |
+| Release notes | [docs/release-notes/0.2.0.md](docs/release-notes/0.2.0.md) |
 | Building and contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Reporting a vulnerability | [SECURITY.md](SECURITY.md) |
 

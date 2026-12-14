@@ -34,7 +34,7 @@ type UploadLinks interface {
 // client is allowed to change files in them.
 func iCloudDriveWriteFolders(client identity.Client) ([]string, error) {
 	if !client.ICloudDriveWrite {
-		return nil, &tools.Error{Code: tools.CodeReadOnly, Message: "this client can read iCloud Drive but is not allowed to change files; turn on Allow changes for it in Footbridge Settings › Clients"}
+		return nil, &tools.Error{Code: tools.CodeReadOnly, Message: "this client can read iCloud Drive but is not allowed to change files; turn on Full Access for it in Footbridge Settings › Clients"}
 	}
 	return iCloudDriveFolders(client)
 }
@@ -157,7 +157,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 	return []*tools.Tool{
 		tools.New(tools.Spec{
 			Name: "icloud_drive_create_folder", Integration: identity.ICloudDrive, Title: "Create iCloud Drive folder",
-			Description: "Create a folder inside an iCloud Drive folder selected for this client. Needs Allow changes. Never replaces an existing item.",
+			Description: "Create a folder inside an iCloud Drive folder selected for this client. Needs Full Access. Never replaces an existing item.",
 			Enums:       iCloudDriveConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveParentInput) (any, error) {
 			params, err := parentParams(call, in.ParentID, in.Name, in.OnConflict)
@@ -168,7 +168,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_create_file", Integration: identity.ICloudDrive, Title: "Create iCloud Drive text file",
-			Description: "Create a UTF-8 text file (up to 1 MB) inside an iCloud Drive folder selected for this client. Needs Allow changes. With on_conflict replace, an existing file with the name is moved to the Trash and the new file takes its place; otherwise existing files are never changed.",
+			Description: "Create a UTF-8 text file (up to 1 MB) inside an iCloud Drive folder selected for this client. Needs Full Access. With on_conflict replace, an existing file with the name is moved to the Trash and the new file takes its place; otherwise existing files are never changed.",
 			Destructive: true,
 			Enums:       iCloudDriveFileConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveCreateFileInput) (any, error) {
@@ -184,7 +184,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_upload_file", Integration: identity.ICloudDrive, Title: "Upload file to iCloud Drive",
-			Description: "Create a file from base64 content (up to 1 MB decoded) inside an iCloud Drive folder selected for this client. Needs Allow changes. Use icloud_drive_get_upload_link for larger files. With on_conflict replace, an existing file with the name is moved to the Trash and the new file takes its place; otherwise existing files are never changed.",
+			Description: "Create a file from base64 content (up to 1 MB decoded) inside an iCloud Drive folder selected for this client. Needs Full Access. Use icloud_drive_get_upload_link for larger files. With on_conflict replace, an existing file with the name is moved to the Trash and the new file takes its place; otherwise existing files are never changed.",
 			Destructive: true,
 			Enums:       iCloudDriveFileConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveUploadFileInput) (any, error) {
@@ -203,7 +203,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_get_upload_link", Integration: identity.ICloudDrive, Title: "Get iCloud Drive upload link",
-			Description: "Create a private link that accepts one file up to 100 MB, saved with the given name in an iCloud Drive folder selected for this client. Needs Allow changes. Send the bytes in the body of a single HTTP PUT (with a Content-Length header) to the returned url within 10 minutes, through the same Footbridge address this request used. The link works once. With on_conflict replace, an existing file with the name is moved to the Trash when the upload arrives.",
+			Description: "Create a private link that accepts one file up to 100 MB, saved with the given name in an iCloud Drive folder selected for this client. Needs Full Access. Send the bytes in the body of a single HTTP PUT (with a Content-Length header) to the returned url within 10 minutes, through the same Footbridge address this request used. The link works once. With on_conflict replace, an existing file with the name is moved to the Trash when the upload arrives.",
 			Destructive: true,
 			Enums:       iCloudDriveFileConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveNewFileInput) (any, error) {
@@ -229,7 +229,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_rename_item", Integration: identity.ICloudDrive, Title: "Rename iCloud Drive file or folder",
-			Description: "Rename a file or folder inside the iCloud Drive folders selected for this client. Needs Allow changes. The selected folders themselves cannot be renamed, and items inside packages such as Pages or Numbers documents cannot be changed. Never replaces an existing item.",
+			Description: "Rename a file or folder inside the iCloud Drive folders selected for this client. Needs Full Access. The selected folders themselves cannot be renamed, and items inside packages such as Pages or Numbers documents cannot be changed. Never replaces an existing item.",
 			Enums:       iCloudDriveConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveRenameInput) (any, error) {
 			item, err := tools.RequireText("item_id", in.ItemID, 4096)
@@ -252,7 +252,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_move_item", Integration: identity.ICloudDrive, Title: "Move iCloud Drive file or folder",
-			Description: "Move a file or folder into another folder inside the iCloud Drive folders selected for this client, optionally renaming it. Needs Allow changes. A folder cannot be moved into itself. Never replaces an existing item.",
+			Description: "Move a file or folder into another folder inside the iCloud Drive folders selected for this client, optionally renaming it. Needs Full Access. A folder cannot be moved into itself. Never replaces an existing item.",
 			Enums:       iCloudDriveConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveTransferInput) (any, error) {
 			params, err := transferParams(call, in)
@@ -263,7 +263,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_copy_item", Integration: identity.ICloudDrive, Title: "Copy iCloud Drive file or folder",
-			Description: "Copy a file or folder (up to 2 GB and 5000 items) into a folder inside the iCloud Drive folders selected for this client, optionally renaming the copy. Needs Allow changes. Cloud-only files start downloading and the call must be repeated after they finish. If the name is taken the copy is numbered (name 2) unless on_conflict is fail. Never replaces an existing item.",
+			Description: "Copy a file or folder (up to 2 GB and 5000 items) into a folder inside the iCloud Drive folders selected for this client, optionally renaming the copy. Needs Full Access. Cloud-only files start downloading and the call must be repeated after they finish. If the name is taken the copy is numbered (name 2) unless on_conflict is fail. Never replaces an existing item.",
 			Enums:       iCloudDriveConflictEnums,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveTransferInput) (any, error) {
 			params, err := transferParams(call, in)
@@ -274,7 +274,7 @@ func iCloudDriveWriteTools(d *Deps) []*tools.Tool {
 		}),
 		tools.New(tools.Spec{
 			Name: "icloud_drive_trash_item", Integration: identity.ICloudDrive, Title: "Move iCloud Drive item to Trash",
-			Description: "Move a file or folder, including everything in a folder, to the Trash. Needs Allow changes. It does not permanently erase anything: the item can be recovered from the Trash. The selected folders themselves and items inside packages cannot be trashed.",
+			Description: "Move a file or folder, including everything in a folder, to the Trash. Needs Full Access. It does not permanently erase anything: the item can be recovered from the Trash. The selected folders themselves and items inside packages cannot be trashed.",
 			Destructive: true,
 		}, func(ctx context.Context, call tools.Call, in iCloudDriveItemInput) (any, error) {
 			item, err := tools.RequireText("item_id", in.ItemID, 4096)

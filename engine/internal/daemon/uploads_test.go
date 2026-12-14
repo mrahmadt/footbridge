@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mrahmadt/footbridge/engine/internal/integrations"
+	"github.com/mrahmadt/footbridge/engine/internal/mcpserver"
 	"github.com/mrahmadt/footbridge/engine/internal/native"
 	"github.com/mrahmadt/footbridge/engine/internal/tools"
 )
@@ -27,6 +29,35 @@ type uploadBridge struct {
 	source  string
 	params  map[string]any
 	fail    error
+}
+
+type accessChangingBody struct {
+	io.Reader
+	change func()
+}
+
+func (b *accessChangingBody) Read(p []byte) (int, error) {
+	if b.change != nil {
+		b.change()
+		b.change = nil
+	}
+	return b.Reader.Read(p)
+}
+
+func TestUploadRechecksAccessAfterReceivingBody(t *testing.T) {
+	bridge := &uploadBridge{}
+	d, control, _, endpoint, key, id := uploadFixture(t, bridge)
+	link := uploadLink(t, endpoint, key, map[string]any{"parent_id": "folder-id", "name": "a.bin"})
+	body := &accessChangingBody{Reader: strings.NewReader("bytes"), change: func() {
+		control.mustCall("clients.access", map[string]any{"id": id, "integration": "icloud_drive", "access": "read_only"})
+	}}
+	req := httptest.NewRequest(http.MethodPut, link, body)
+	req = req.WithContext(mcpserver.WithEndpoint(req.Context(), mcpserver.Endpoint{Via: "local", Scheme: "http"}))
+	response := httptest.NewRecorder()
+	d.serveUpload(response, req)
+	if response.Code != http.StatusForbidden || bridge.source != "" {
+		t.Fatalf("downgraded upload reached native write: status=%d source=%q", response.Code, bridge.source)
+	}
 }
 
 func (b *uploadBridge) Call(_ context.Context, op string, params any, out any, _ ...native.Option) error {

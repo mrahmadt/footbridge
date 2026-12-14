@@ -126,13 +126,19 @@ The repository carries listing files for MCP directories and agent platforms. Th
 
 | Action | Where | Effect |
 |---|---|---|
-| Change integrations | Client's **Allowed integrations** | Applies to the client's next request, including open connections |
+| Change access | Client's **Allowed integrations** | Choose **Off**, **Read Only**, or **Full Access** for Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive; applies to the next request, including open connections |
 | Turn an integration off for everyone | **Settings › Integrations** | Blocks it for every client regardless of their grants |
 | Rotate the key | **Rotate Key…** | The old key stops working immediately; OAuth sign-ins for the client end |
 | Revoke | **Revoke…** | The key stops working immediately and can't be restored |
 | Delete | **Delete Client…**, shown after the client is revoked | Removes the client and its settings |
 
 Revoking or removing access affects every later request and every webhook delivery not yet sent. An operation already handed to an Apple app, such as a message accepted by Messages, finishes. A webhook already transmitted can't be recalled.
+
+New clients start with every integration **Off**, including clients created during OAuth approval. **Read Only** is recommended when enabling an integration: it allows search, lists, content, and attachments, but not creating, sending, editing, deleting, marking items read or complete, or opening items in another app. **Full Access** adds supported changes; it does not override macOS permissions, global switches, or folder limits. Shortcuts, Maps, Location, and Weather retain their on/off switches.
+
+Existing clients keep their permissions after upgrading: previously enabled integrations become Full Access, except iCloud Drive, whose level preserves its previous Allow changes setting. Disabled integrations stay Off. New grants made through the legacy boolean control API default to Read Only for the seven integrations above.
+
+iCloud Drive's **Allow sharing** remains independent of the access level. Turning on Full Access does not enable public links or add folders. Allow sharing can explicitly permit public links even with Read Only access. Clients can withdraw their own links while the integration is enabled, even after Allow sharing is turned off.
 
 **Shortcuts is a broad trust grant.** A shortcut can use other apps, files, and network services even when the client isn't allowed to use those integrations directly. Grant Shortcuts only to clients you would trust with everything your shortcuts can do.
 

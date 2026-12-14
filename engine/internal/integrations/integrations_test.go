@@ -119,12 +119,60 @@ func (h *harness) addClient(t *testing.T, name string, grants ...identity.Integr
 		if err := h.store.SetGrant(client.ID, integration, true); err != nil {
 			t.Fatal(err)
 		}
+		if integration.SupportsAccessLevels() && integration != identity.ICloudDrive {
+			if err := h.store.SetAccess(client.ID, integration, identity.AccessFull); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	principal, err := h.store.Authenticate(key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return client.ID, principal
+}
+
+func TestReadOnlyDeniesEveryMutatingIntegrationToolBeforeInvocation(t *testing.T) {
+	h := newHarness(t, nil)
+	for _, integration := range identity.AllIntegrations {
+		if integration.SupportsAccessLevels() {
+			if err := h.store.SetAccess(h.clientID, integration, identity.AccessReadOnly); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, tool := range h.executor.Registry.All() {
+		if !tool.Integration.SupportsAccessLevels() || tool.ReadOnly || tool.RequiredAccess == identity.AccessReadOnly {
+			continue
+		}
+		t.Run(tool.Name, func(t *testing.T) {
+			before := h.bridge.count()
+			_, err := h.run(t, tool.Name, map[string]any{})
+			code := tools.CodeReadOnly
+			if tool.ICloudDriveSharing {
+				code = tools.CodePermissionDenied
+			}
+			wantCode(t, err, code)
+			if h.bridge.count() != before {
+				t.Fatal("denied operation reached the native bridge")
+			}
+		})
+	}
+}
+
+func TestWriteResultWithheldAfterAccessDowngrade(t *testing.T) {
+	h := newHarness(t, nil)
+	h.bridge.respond = func(_ string, _ map[string]any) (any, error) {
+		if err := h.store.SetAccess(h.clientID, identity.Reminders, identity.AccessReadOnly); err != nil {
+			t.Fatal(err)
+		}
+		return map[string]any{"id": "r"}, nil
+	}
+	_, err := h.run(t, "reminders_complete_reminder", map[string]any{"reminder_id": "r", "completed": true})
+	wantCode(t, err, tools.CodeIntegrationDenied)
+	if !strings.Contains(err.Message, "may already have been made") {
+		t.Fatalf("unknown write outcome not reported: %s", err.Message)
+	}
 }
 
 func (h *harness) run(t *testing.T, tool string, args any) (map[string]any, *tools.Error) {

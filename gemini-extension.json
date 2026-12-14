@@ -1,6 +1,6 @@
 {
   "name": "footbridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Mac MCP server for SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts and more.",
   "mcpServers": {
     "footbridge": {

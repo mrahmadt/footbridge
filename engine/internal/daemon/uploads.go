@@ -70,7 +70,7 @@ func (d *Daemon) serveUpload(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 	client, err := d.store.AuthorizePrincipal(grant.principal, identity.ICloudDrive)
-	if err != nil || !client.ICloudDriveWrite {
+	if err != nil || client.Access(identity.ICloudDrive) != identity.AccessFull {
 		http.Error(w, "this client may no longer change iCloud Drive files", http.StatusForbidden)
 		return
 	}
@@ -102,6 +102,12 @@ func (d *Daemon) serveUpload(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// Receiving a large body can take minutes; recheck before committing the write.
+	client, err = d.store.AuthorizePrincipal(grant.principal, identity.ICloudDrive)
+	if err != nil || client.Access(identity.ICloudDrive) != identity.AccessFull {
+		http.Error(w, "this client may no longer change iCloud Drive files", http.StatusForbidden)
+		return
+	}
 	item, err := integrations.CreateICloudDriveFileFromSource(req.Context(), d.bridge, client, grant.value, file.Name())
 	if err != nil {
 		toolErr := tools.AsError(err)

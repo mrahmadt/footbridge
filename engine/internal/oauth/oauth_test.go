@@ -219,6 +219,31 @@ func (h *harness) approve(params map[string]any) (map[string]any, error) {
 	return out.(map[string]any), nil
 }
 
+func TestApprovalPreservesSelectedAccessLevels(t *testing.T) {
+	h := newHarness(t)
+	clientID := h.publicClient()
+	_, challenge := pkce()
+	id := h.startAuthorize(h.authorizeParams(clientID, challenge))
+	if _, err := h.approve(map[string]any{
+		"request_id": id, "name": "Invalid", "access": map[string]string{"mail": "write"},
+	}); err == nil {
+		t.Fatal("invalid access was accepted")
+	}
+	if len(h.d.Store().Clients()) != 0 {
+		t.Fatal("invalid approval created a client")
+	}
+	out, err := h.approve(map[string]any{
+		"request_id": id, "name": "Mixed", "access": map[string]string{"mail": "read_only", "contacts": "full"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := h.d.Store().Clients()[0]
+	if client.ID != out["client_id"] || client.Access(identity.Mail) != identity.AccessReadOnly || client.Access(identity.Contacts) != identity.AccessFull {
+		t.Fatalf("approval lost access levels: %+v", client)
+	}
+}
+
 // finish follows the consent page to the client's redirect URI.
 func (h *harness) finish(id string) url.Values {
 	h.t.Helper()

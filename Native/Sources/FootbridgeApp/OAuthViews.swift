@@ -15,7 +15,7 @@ struct OAuthConsentSheet: View {
 
     @State private var mode: Mode = .newClient
     @State private var name = ""
-    @State private var grants: Set<Integration> = []
+    @State private var access: [Integration: IntegrationAccess] = [:]
     @State private var existingID = ""
     @State private var submitting = false
 
@@ -95,9 +95,9 @@ struct OAuthConsentSheet: View {
                 if mode == .newClient {
                     Section {
                         ForEach(Integration.allCases) { integration in
-                            Toggle(isOn: Binding(
-                                get: { grants.contains(integration) },
-                                set: { if $0 { grants.insert(integration) } else { grants.remove(integration) } }
+                            IntegrationAccessControl(integration: integration, access: Binding(
+                                get: { access[integration] ?? .off },
+                                set: { access[integration] = $0 }
                             )) {
                                 HStack(spacing: 10) {
                                     IntegrationIcon(integration: integration, size: 16)
@@ -115,11 +115,11 @@ struct OAuthConsentSheet: View {
                     } header: {
                         Text("Allowed integrations")
                     } footer: {
-                        if grants.contains(.shortcuts) {
+                        if access[.shortcuts] == .full {
                             Text("Shortcuts is a broad trust grant. A shortcut can reach other apps, files, and network services even when this client is not allowed to use those integrations directly.")
                                 .foregroundStyle(Palette.oxideOrange)
                         } else {
-                            Text("Nothing is selected by default.")
+                            Text("All integrations start Off. Read Only is recommended; choose Full Access only where changes are needed. Choose iCloud Drive folders in Clients after approval.")
                         }
                     }
                 }
@@ -164,7 +164,7 @@ struct OAuthConsentSheet: View {
 
     private var target: AppModel.ConsentTarget {
         switch mode {
-        case .newClient: .newClient(name: name, grants: grants)
+        case .newClient: .newClient(name: name, access: access)
         case .existingClient: .existingClient(id: existingID)
         }
     }

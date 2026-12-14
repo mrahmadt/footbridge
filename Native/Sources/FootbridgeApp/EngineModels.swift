@@ -15,6 +15,13 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
+    var supportsAccessLevels: Bool {
+        switch self {
+        case .messages, .mail, .calendar, .reminders, .notes, .contacts, .icloud_drive: true
+        default: false
+        }
+    }
+
     var title: String {
         switch self {
         case .messages: "Messages"
@@ -370,12 +377,29 @@ enum InteractiveUIPreference: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum IntegrationAccess: String, Codable, CaseIterable, Identifiable {
+    case off
+    case readOnly = "read_only"
+    case full
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .off: "Off"
+        case .readOnly: "Read Only"
+        case .full: "Full Access"
+        }
+    }
+}
+
 struct ClientInfo: Codable, Identifiable, Equatable {
     var id: String
     var name: String
     var createdAt: Date
     var active: Bool
     var integrationGrants: [String: Bool]?
+    var integrationAccess: [String: IntegrationAccess]?
     var interactiveUi: InteractiveUIPreference
     var lowContext: Bool
     var lastUsedAt: Date?
@@ -388,6 +412,15 @@ struct ClientInfo: Codable, Identifiable, Equatable {
 
     func isGranted(_ integration: Integration) -> Bool {
         integrationGrants?[integration.rawValue] == true
+    }
+
+    func access(to integration: Integration) -> IntegrationAccess {
+        guard isGranted(integration) else { return .off }
+        if integration == .icloud_drive {
+            return icloudDriveWrite == true ? .full : .readOnly
+        }
+        guard integration.supportsAccessLevels else { return .full }
+        return integrationAccess?[integration.rawValue] == .full ? .full : .readOnly
     }
 
     var grantedIntegrations: [Integration] {

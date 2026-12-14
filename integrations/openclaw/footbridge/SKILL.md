@@ -1,7 +1,7 @@
 ---
 name: footbridge
 description: Connect OpenClaw to the Footbridge Mac app for SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps and Weather.
-version: 0.1.0
+version: 0.2.0
 metadata:
   openclaw:
     os: ["macos"]
@@ -17,7 +17,7 @@ metadata:
 
 Footbridge is a menu-bar app for macOS that gives MCP clients access to the Apple apps on the Mac: Messages (SMS and iMessage), iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather. It has 75 tools. This skill connects OpenClaw to it and explains how to use the tools safely.
 
-OpenClaw's Gateway must run on the same Mac as Footbridge, as the same macOS user. Footbridge needs an Apple silicon Mac with macOS 14 or later.
+OpenClaw's Gateway must run on the same Mac as Footbridge, as the same macOS user. Footbridge supports Apple silicon and Intel Macs with macOS 14 or later.
 
 ## Set up
 
