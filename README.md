@@ -10,6 +10,8 @@ Footbridge is a macOS app that connects AI assistants such as Claude and ChatGPT
 
 <a href="https://github.com/mrahmadt/footbridge/releases/latest"><img src="docs/images/download-button.svg" width="320" alt="Download Footbridge for macOS"></a>
 
+<a href="https://glama.ai/mcp/servers/mrahmadt/footbridge"><img src="https://glama.ai/mcp/servers/mrahmadt/footbridge/badges/score.svg" alt="Footbridge MCP server on Glama"></a>
+
 [What it can do](#what-your-assistant-can-do) · [You stay in control](#you-stay-in-control) · [Install](#install) · [Quickstart](#quickstart) · [Documentation](#documentation)
 
 </div>
