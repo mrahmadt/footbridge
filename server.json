@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/mrahmadt/footbridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/mrahmadt/footbridge/releases/download/v0.2.0/footbridge-0.2.0-darwin-universal.mcpb",
-      "fileSha256": "e00c4fe5fac94b738154c06d1951ee634b9de154a025809ea4e73415583b3e7d",
+      "identifier": "https://github.com/mrahmadt/footbridge/releases/download/v0.2.1/footbridge-0.2.1-darwin-universal.mcpb",
+      "fileSha256": "85b2c995c5b618b8ff06614e18c0bae867bd14c5181c22e319dedc0939315112",
       "transport": {
         "type": "stdio"
       },
