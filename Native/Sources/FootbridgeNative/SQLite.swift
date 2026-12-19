@@ -13,7 +13,7 @@ public final class ReadOnlyDatabase {
             let parent = (path as NSString).deletingLastPathComponent
             // Privacy protection blocks listing, not stat, so a listing failure on an existing folder means no access.
             if FileManager.default.fileExists(atPath: parent), (try? FileManager.default.contentsOfDirectory(atPath: parent)) == nil {
-                throw BridgeError("full_disk_access_required", "Full Disk Access is required to read this app's data")
+                throw BridgeError.folderAccessRequired(path)
             }
             throw BridgeError("source_unavailable", "the app's data store was not found")
         }
@@ -24,7 +24,7 @@ public final class ReadOnlyDatabase {
             sqlite3_close(handle)
             handle = nil
             if code == SQLITE_AUTH || code == SQLITE_PERM || code == SQLITE_CANTOPEN || code == 23 {
-                throw BridgeError("full_disk_access_required", "Full Disk Access is required to read this app's data")
+                throw BridgeError.folderAccessRequired(path)
             }
             throw BridgeError("source_unavailable", "the app's data store could not be opened")
         }
@@ -36,7 +36,7 @@ public final class ReadOnlyDatabase {
         } catch {
             sqlite3_close(handle)
             handle = nil
-            throw BridgeError("full_disk_access_required", "Full Disk Access is required to read this app's data")
+            throw BridgeError.folderAccessRequired(path)
         }
     }
 

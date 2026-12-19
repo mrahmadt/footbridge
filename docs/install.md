@@ -26,7 +26,7 @@ Release builds are signed with a Developer ID certificate and notarized by Apple
 
 Footbridge runs in the menu bar and has no Dock icon. Select its menu-bar icon to see the service status and open **Settings…** (⌘,). Settings opens on the Permissions page when the app starts, until you turn off **Show this window when Footbridge starts** at the bottom of that page.
 
-1. **Permissions.** Request the permissions for the apps you plan to use. macOS asks once for each. Full Disk Access can't be requested by an app; use **Open System Settings** and switch Footbridge on. See [Permissions and privacy](permissions-and-privacy.md) for what each one is for.
+1. **Permissions.** Request the permissions for the apps you plan to use. For Mail and Messages, choose **Open System Settings**. On macOS 27.3 or later, select just the protected folders you need when offered. On earlier versions, enable Full Disk Access for Footbridge. See [Permissions and privacy](permissions-and-privacy.md) for what each permission is for.
 2. **Integrations.** Integrations you won't use can be turned off for every client.
 3. **Clients.** Create a client for each app that will connect, choose its integrations, and copy its key and configuration. The key is shown once. See [Connecting clients](clients.md).
 4. **Server.** Optionally, turn on **Open Footbridge at login**. macOS may ask you to allow it in **System Settings › General › Login Items**. **Keep this Mac awake while plugged in** is on by default. Turn it off to let the Mac follow its usual idle sleep settings while the service runs.

@@ -18,7 +18,8 @@ Request permissions in **Settings › Permissions**. Each permission only lets F
 | Automation: Calendar | Calendar | Show an event in Calendar when a client asks to open it |
 | Automation: Reminders | Reminders | Show a reminder in Reminders when a client asks to open it |
 | Automation: Shortcuts Events | Shortcuts | List shortcuts and find the one a client asks to inspect or run |
-| Full Disk Access | Messages, Mail, and their webhooks | Read-only access to the local Messages database (`~/Library/Messages/chat.db`) and Mail's index and messages (`~/Library/Mail`) |
+| Mail folder | Mail and its webhooks | Read Mail's local index and messages (`~/Library/Mail`) |
+| Messages folder | Messages and its webhooks | Read the local Messages database (`~/Library/Messages/chat.db`) |
 | Folder selection | iCloud Drive | For each client, the system folder picker lets you choose iCloud Drive or folders inside it; no broad file-system permission is requested |
 | Local Network | Private-network access and private webhook receivers | Serve clients and deliver webhooks on your local network |
 
@@ -28,7 +29,7 @@ Footbridge does not request Accessibility, Screen Recording, Input Monitoring, C
 
 **Local Network status shows "Not requested"** until you choose **Request**, because macOS has no way for an app to read this permission. Footbridge checks it by advertising and looking for its own Bonjour service on this Mac, and doing that before you've answered would show the macOS prompt. Once macOS has your answer, Footbridge checks again each time it starts or you return to it, showing "Checking…" at launch; these checks don't prompt. If you remove Footbridge from the Local Network list in System Settings, the next check shows the prompt again.
 
-**Full Disk Access** can't be requested by an app. Choose **Open System Settings**, then switch Footbridge on under **Privacy & Security › Full Disk Access**. Footbridge uses it only to read the Messages and Mail data listed above. It opens those databases read-only and never writes to any Apple app's database.
+**Mail folder** and **Messages folder** are checked separately. Choose **Open System Settings**, then select Footbridge under **Privacy & Security › Full Disk Access**. On macOS 27.3 or later, choose just `~/Library/Mail`, `~/Library/Messages`, or both when macOS offers protected folders. On earlier versions, enable Full Disk Access. Footbridge opens the databases read-only and never writes to any Apple app's database.
 
 Mail and Messages webhooks also monitor local database-directory change notifications, including SQLite write-ahead logs, while there is an enabled, authorized subscription and the encryption key is unlocked. Notifications only prompt a read-only check; they do not contain message payloads or leave the Mac. This adds no macOS permission category. Periodic checks continue if monitoring is unavailable.
 

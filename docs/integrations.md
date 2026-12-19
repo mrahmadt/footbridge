@@ -23,7 +23,7 @@ In the tables below, **Changes data** marks tools that change Apple-app data or 
 | `integration_disabled` | The integration is off globally or not granted to this client |
 | `read_only` | The client has Read Only access; the requested action requires Full Access |
 | `permission_required`, `permission_not_requested`, `permission_denied`, `permission_restricted` | A macOS permission is missing; see [Permissions and privacy](permissions-and-privacy.md) |
-| `full_disk_access_required` | Messages or Mail data needs Full Disk Access |
+| `full_disk_access_required` | Footbridge can't read the Messages or Mail folder. Allow that folder on macOS 27.3 or later, or Full Disk Access on earlier versions |
 | `automation_denied` | macOS refused Automation access to the app |
 | `app_unavailable` | The app couldn't be reached or started |
 | `source_unavailable` | The data source couldn't be read, for example during an account sync |
@@ -39,7 +39,7 @@ Content returned from messages, mail, notes, and events comes from other people 
 
 ## Messages
 
-Requires **Full Disk Access** (to read `~/Library/Messages/chat.db`, read-only) and **Automation** for Messages (to send).
+To read history, allow the **Messages folder** (`~/Library/Messages`) on macOS 27.3 or later, or **Full Disk Access** on earlier versions. Footbridge opens `chat.db` read-only. Sending requires **Automation** for Messages.
 
 | Tool | Changes data | What it does |
 |---|---|---|
@@ -56,7 +56,7 @@ Requires **Full Disk Access** (to read `~/Library/Messages/chat.db`, read-only) 
 
 ## Mail
 
-Requires **Full Disk Access** (to read Mail's local index and messages, read-only) and **Automation** for Mail (to compose, send, move, and change messages).
+To search and read mail, allow the **Mail folder** (`~/Library/Mail`) on macOS 27.3 or later, or **Full Disk Access** on earlier versions. Footbridge opens the local index read-only. Composing, sending, moving, and changing messages require **Automation** for Mail.
 
 | Tool | Changes data | Interactive | What it does |
 |---|---|---|---|

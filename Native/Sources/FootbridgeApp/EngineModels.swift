@@ -84,8 +84,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     /// macOS permissions this integration needs to work fully.
     var permissions: [PermissionKind] {
         switch self {
-        case .messages: [.fullDiskAccess, .messagesAutomation]
-        case .mail: [.fullDiskAccess, .mailAutomation]
+        case .messages: [.messagesFolder, .messagesAutomation]
+        case .mail: [.mailFolder, .mailAutomation]
         case .calendar: [.calendars, .calendarAutomation]
         case .reminders: [.reminders, .remindersAutomation]
         case .notes: [.notesAutomation]
@@ -243,6 +243,7 @@ enum WebhookSource: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
     var integration: Integration { self == .mail ? .mail : .messages }
     var title: String { integration.title }
+    var folderPermission: PermissionKind { self == .mail ? .mailFolder : .messagesFolder }
 }
 
 struct WebhookGap: Codable, Equatable, Hashable {
@@ -274,6 +275,12 @@ struct WebhookServiceStatus: Codable, Equatable {
 
     func source(_ source: WebhookSource) -> WebhookSourceStatus? {
         sources[source.rawValue]
+    }
+
+    func missingFolders(_ permissions: [PermissionKind: PermissionStatus]) -> [WebhookSource] {
+        WebhookSource.allCases.filter {
+            source($0)?.active == true && permissions[$0.folderPermission] == .notGrantedInSettings
+        }
     }
 }
 

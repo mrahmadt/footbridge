@@ -97,3 +97,18 @@ final class ScriptingInputTests: XCTestCase {
         XCTAssertEqual(result?["tail"] as? String, "é")
     }
 }
+
+final class BridgeErrorTests: XCTestCase {
+    func testFolderAccessErrorNamesTheProtectedFolder() {
+        let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")
+        let mail = BridgeError.folderAccessRequired(library.appendingPathComponent("Mail/V10/MailData/Envelope Index").path)
+        XCTAssertEqual(mail.code, "full_disk_access_required")
+        XCTAssertTrue(mail.message.contains("~/Library/Mail."))
+        XCTAssertTrue(mail.message.contains("only the Mail folder"))
+        let messages = BridgeError.folderAccessRequired(library.appendingPathComponent("Messages/chat.db").path)
+        XCTAssertTrue(messages.message.contains("only the Messages folder"))
+        let other = BridgeError.folderAccessRequired(library.appendingPathComponent("PrivateFixture/fixture.db").path)
+        XCTAssertEqual(other.code, "full_disk_access_required")
+        XCTAssertFalse(other.message.contains("PrivateFixture"))
+    }
+}

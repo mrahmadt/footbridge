@@ -16,7 +16,7 @@ import (
 )
 
 // Version is reported to MCP clients.
-var Version = "0.2.0"
+var Version = "0.2.1"
 
 const (
 	uiExtension      = "io.modelcontextprotocol/ui"

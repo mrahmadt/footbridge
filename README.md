@@ -126,7 +126,7 @@ Every request needs the client's key or an OAuth sign-in that you approve on the
 
 ## Install
 
-1. Download `Footbridge-0.2.0-universal.dmg` from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest). The same app runs natively on Apple silicon and Intel.
+1. Download `Footbridge-0.2.1-universal.dmg` from the [latest release](https://github.com/mrahmadt/footbridge/releases/latest). The same app runs natively on Apple silicon and Intel.
 2. Open it and drag **Footbridge** to **Applications**.
 3. Open Footbridge from Applications.
 
@@ -164,7 +164,7 @@ open ~/Applications/Footbridge.app
 | Webhooks, schema, and receiver examples | [docs/webhooks/README.md](docs/webhooks/README.md) |
 | Troubleshooting | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | Known limitations | [docs/known-limitations.md](docs/known-limitations.md) |
-| Release notes | [docs/release-notes/0.2.0.md](docs/release-notes/0.2.0.md) |
+| Release notes | [docs/release-notes/0.2.1.md](docs/release-notes/0.2.1.md) |
 | Building and contributing | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Reporting a vulnerability | [SECURITY.md](SECURITY.md) |
 

@@ -10,7 +10,7 @@ public enum MailOps {
         if let databaseOverride { return databaseOverride }
         let base = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mail")
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: base.path) else {
-            throw BridgeError("full_disk_access_required", "Full Disk Access is required to search Mail. Allow Footbridge in System Settings → Privacy & Security → Full Disk Access.")
+            throw BridgeError.folderAccessRequired(base.path)
         }
         let versions = entries.compactMap { name -> Int? in
             guard name.hasPrefix("V"), let n = Int(name.dropFirst()) else { return nil }

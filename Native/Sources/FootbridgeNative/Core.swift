@@ -16,6 +16,16 @@ public struct BridgeError: Error, Encodable {
     public static func invalid(_ message: String) -> BridgeError { BridgeError("invalid_input", message) }
     public static func notFound(_ what: String) -> BridgeError { BridgeError("not_found", "\(what) was not found") }
     public static func unsupported(_ message: String) -> BridgeError { BridgeError("unsupported_operation", message) }
+
+    public static func folderAccessRequired(_ path: String) -> BridgeError {
+        let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library").path + "/"
+        guard path.hasPrefix(library), let folder = path.dropFirst(library.count).split(separator: "/").first,
+              folder == "Mail" || folder == "Messages" else {
+            return BridgeError("full_disk_access_required", "Full Disk Access is required to read this app's data")
+        }
+        return BridgeError("full_disk_access_required",
+                           "Footbridge can't read ~/Library/\(folder). In System Settings → Privacy & Security → Full Disk Access, allow only the \(folder) folder on macOS 27.3 or later. On earlier versions, enable Full Disk Access for Footbridge.")
+    }
 }
 
 /// Minimal type-erased JSON value for results and details.

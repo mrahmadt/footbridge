@@ -36,7 +36,7 @@ Footbridge's log is `~/Library/Application Support/Footbridge/engine.log`. It co
 
 **`permission_restricted`.** A configuration profile or Screen Time blocks the permission. Only the administrator of that profile can change it.
 
-**`full_disk_access_required`.** Switch Footbridge on under **System Settings › Privacy & Security › Full Disk Access**. Messages and Mail tools need it.
+**`full_disk_access_required`.** Footbridge can't read the Mail or Messages folder. Switch Footbridge on under **System Settings › Privacy & Security › Full Disk Access**, or on macOS 27.3 and later allow only the folder the error names (`~/Library/Mail` or `~/Library/Messages`).
 
 **`automation_denied`.** Switch Footbridge's access to that app on under **System Settings › Privacy & Security › Automation**. If Footbridge isn't listed, request the permission from **Settings › Permissions**.
 

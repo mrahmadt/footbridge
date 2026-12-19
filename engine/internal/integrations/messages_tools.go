@@ -77,7 +77,7 @@ func messagesTools(d *Deps) []*tools.Tool {
 	return []*tools.Tool{
 		tools.New(tools.Spec{
 			Name: "messages_search_chats", Integration: identity.Messages, Title: "Search chats",
-			Description: "Find Messages conversations by name, participant, service, or recent activity, most recently active first. Requires Full Disk Access for Footbridge.",
+			Description: "Find Messages conversations by name, participant, service, or recent activity, most recently active first. Requires Footbridge to have access to the Messages folder.",
 			ReadOnly:    true, Idempotent: true, Enums: services,
 		}, func(ctx context.Context, call tools.Call, in messagesChatsInput) (any, error) {
 			if err := boundAll(map[string]string{"query": in.Query, "participant": in.Participant}, 256); err != nil {

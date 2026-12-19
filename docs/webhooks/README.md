@@ -149,7 +149,7 @@ Apple does not provide a public API that announces new mail or messages to other
 - Monitoring is active only for enabled, authorized subscriptions while the encryption key is unlocked. Revoking access or removing the last subscription stops it.
 - Detection runs only while you are logged in and Footbridge is open. While the Mac is asleep, nothing is detected or delivered; missed messages are caught up after it wakes. By default, Footbridge prevents idle sleep on a plugged-in Mac while the service runs. You can turn this off in **Settings › Server**.
 
-This requires **Full Disk Access** for Footbridge. Without it, subscriptions stay idle and Settings shows why.
+Each active source needs its own folder: `~/Library/Mail` for Mail or `~/Library/Messages` for Messages. On macOS 27.3 or later, you can allow just that folder. Earlier versions require **Full Disk Access**. Without access, that source's subscriptions stay idle and Settings shows why.
 
 What counts as a newly received message:
 

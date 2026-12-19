@@ -287,7 +287,7 @@ private struct PermissionRow: View {
             Button("Request") {
                 permissions.request(kind)
             }
-        } else if kind == .fullDiskAccess {
+        } else if kind.isProtectedFolder {
             Button("Open System Settings") {
                 permissions.request(kind)
             }

@@ -17,7 +17,8 @@ enum PermissionKind: String, CaseIterable, Identifiable {
     case calendarAutomation
     case remindersAutomation
     case shortcutsAutomation
-    case fullDiskAccess
+    case mailFolder
+    case messagesFolder
     case localNetwork
 
     var id: String { rawValue }
@@ -34,7 +35,8 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .calendarAutomation: "Calendar"
         case .remindersAutomation: "Reminders"
         case .shortcutsAutomation: "Shortcuts Events"
-        case .fullDiskAccess: "Full Disk Access"
+        case .mailFolder: "Mail folder"
+        case .messagesFolder: "Messages folder"
         case .localNetwork: "Local Network"
         }
     }
@@ -61,8 +63,10 @@ enum PermissionKind: String, CaseIterable, Identifiable {
             "Show a reminder in the Reminders app when a client asks to open it."
         case .shortcutsAutomation:
             "List your shortcuts and find the one a client asks to inspect or run."
-        case .fullDiskAccess:
-            "Read-only access to the local Messages and Mail databases for search and new-message events."
+        case .mailFolder:
+            "Read Mail's local index and messages for search and new-mail events. On macOS 27.3 or later, allow just the Mail folder. On earlier versions, use Full Disk Access."
+        case .messagesFolder:
+            "Read Messages history for search and new-message events. On macOS 27.3 or later, allow just the Messages folder. On earlier versions, use Full Disk Access."
         case .localNetwork:
             "Serve clients and deliver webhooks on your private network when you configure it."
         }
@@ -83,9 +87,14 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .messagesAutomation: .integration(.messages)
         case .shortcutsAutomation: .integration(.shortcuts)
         case .location: .system("location")
-        case .fullDiskAccess: .system("externaldrive")
+        case .mailFolder, .messagesFolder: .system("folder")
         case .localNetwork: .system("network")
         }
+    }
+
+    /// Granted in System Settings through Full Disk Access, or from macOS 27.3 through access to just this folder.
+    var isProtectedFolder: Bool {
+        self == .mailFolder || self == .messagesFolder
     }
 
     var automationBundleIdentifier: String? {
@@ -108,7 +117,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .location: "Privacy_LocationServices"
         case .mailAutomation, .notesAutomation, .messagesAutomation,
              .calendarAutomation, .remindersAutomation, .shortcutsAutomation: "Privacy_Automation"
-        case .fullDiskAccess: "Privacy_AllFiles"
+        case .mailFolder, .messagesFolder: "Privacy_AllFiles"
         case .localNetwork: "Privacy_LocalNetwork"
         }
     }
@@ -232,7 +241,7 @@ final class PermissionCenter: ObservableObject {
             guard let bundleIdentifier = kind.automationBundleIdentifier else { return }
             statuses[kind] = .requesting
             requestAutomation(kind, bundleIdentifier: bundleIdentifier)
-        case .fullDiskAccess:
+        case .mailFolder, .messagesFolder:
             statuses[kind] = Self.currentStatus(for: kind)
             openSystemSettings(for: kind)
         case .location:
@@ -282,7 +291,7 @@ final class PermissionCenter: ObservableObject {
     func canRequestInApp(_ kind: PermissionKind) -> Bool {
         switch status(for: kind) {
         case .notRequested, .appNotRunning:
-            kind != .fullDiskAccess
+            !kind.isProtectedFolder
         case .limited:
             kind == .calendars || kind == .reminders
         default:
@@ -387,7 +396,8 @@ final class PermissionCenter: ObservableObject {
         value.utf8.reduce(0) { ($0 << 8) | UInt32($1) }
     }
 
-    private static func currentStatus(for kind: PermissionKind) -> PermissionStatus {
+    static func currentStatus(for kind: PermissionKind,
+                              home: URL = FileManager.default.homeDirectoryForCurrentUser) -> PermissionStatus {
         switch kind {
         case .contacts:
             switch CNContactStore.authorizationStatus(for: .contacts) {
@@ -406,18 +416,34 @@ final class PermissionCenter: ObservableObject {
             case .restricted: return .restricted
             @unknown default: return .unavailable("Unknown state")
             }
-        case .fullDiskAccess:
-            return fullDiskAccessStatus()
+        case .mailFolder:
+            return mailFolderStatus(home: home)
+        case .messagesFolder:
+            return messagesFolderStatus(home: home)
         case .mailAutomation, .notesAutomation, .messagesAutomation,
              .calendarAutomation, .remindersAutomation, .shortcutsAutomation, .localNetwork, .location:
             return .notRequested
         }
     }
 
-    /// Opens a protected database without reading it. EPERM means macOS withheld Full Disk Access.
-    private static func fullDiskAccessStatus() -> PermissionStatus {
-        let path = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Messages/chat.db").path
+    /// Listing the folder, not just checking its existence, exercises the access Mail search needs.
+    private static func mailFolderStatus(home: URL) -> PermissionStatus {
+        let path = home.appendingPathComponent("Library/Mail").path
+        do {
+            _ = try FileManager.default.contentsOfDirectory(atPath: path)
+            return .granted
+        } catch CocoaError.fileReadNoPermission {
+            return .notGrantedInSettings
+        } catch CocoaError.fileReadNoSuchFile {
+            return .unavailable("Mail isn't set up on this Mac")
+        } catch {
+            return .unavailable("Check failed")
+        }
+    }
+
+    /// Opens the Messages database without reading it. EPERM means macOS withheld access to ~/Library/Messages.
+    private static func messagesFolderStatus(home: URL) -> PermissionStatus {
+        let path = home.appendingPathComponent("Library/Messages/chat.db").path
         let descriptor = open(path, O_RDONLY)
         if descriptor >= 0 {
             close(descriptor)

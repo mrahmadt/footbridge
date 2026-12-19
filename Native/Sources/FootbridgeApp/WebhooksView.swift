@@ -202,13 +202,14 @@ private struct DetectionSection: View {
             ForEach(WebhookSource.allCases) { source in
                 DetectionRow(source: source, status: model.webhookStatus?.source(source))
             }
-            if !fullDiskAccess {
+            if let missingFolders = model.webhookStatus?.missingFolders(permissions.statuses), let first = missingFolders.first {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Detection needs Full Disk Access to read Mail and Messages.")
+                    let names = ListFormatter.localizedString(byJoining: missingFolders.map { $0.folderPermission.title })
+                    Text("Detection needs access to: \(names). On macOS 27.3 or later, grant folder access. On earlier versions, use Full Disk Access.")
                         .foregroundStyle(Palette.oxideOrange)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Open Full Disk Access…") { permissions.request(.fullDiskAccess) }
+                    Button("Open System Settings…") { permissions.request(first.folderPermission) }
                 }
             }
         } header: {
@@ -216,10 +217,6 @@ private struct DetectionSection: View {
         } footer: {
             Text("Footbridge checks the Mail and Messages databases read-only every few seconds while you are logged in and it is open. Messages need Text Message Forwarding on your iPhone for SMS. Nothing is detected while the Mac is asleep; messages are caught up after it wakes.")
         }
-    }
-
-    private var fullDiskAccess: Bool {
-        permissions.status(for: .fullDiskAccess) == .granted
     }
 }
 
@@ -1008,7 +1005,7 @@ enum WebhookText {
     static func sourceError(_ code: String, source: WebhookSource) -> String {
         switch code {
         case "full_disk_access_required":
-            "Needs Full Disk Access to read \(source.title)."
+            "Allow access to the \(source.title) folder, or Full Disk Access on macOS versions before 27.3."
         case "permission_denied", "permission_required":
             "macOS denied access to \(source.title) data."
         case "source_unavailable":
