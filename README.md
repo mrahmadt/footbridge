@@ -4,9 +4,9 @@
 
 # Footbridge
 
-**Let your AI assistant work with the Apple apps on your Mac.**
+**Let your AI Agent work with the Apple apps on your Mac.**
 
-Footbridge is a menu-bar app that connects AI assistants such as Claude and ChatGPT to your Messages, Mail, Calendar, Reminders, Notes, and more. You decide which assistant can use which app.
+Footbridge is a macOS app that connects AI assistants such as Claude and ChatGPT to your Messages, Mail, Calendar, Reminders, Notes, and more. You decide which assistant can use which app.
 
 <a href="https://github.com/mrahmadt/footbridge/releases/latest"><img src="docs/images/download-button.svg" width="320" alt="Download Footbridge for macOS"></a>
 
