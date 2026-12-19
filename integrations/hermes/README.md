@@ -31,6 +31,7 @@ Then ask Hermes "What's on my calendar today?" or "Remind me to renew my passpor
 - The only credential is `FOOTBRIDGE_API_KEY`, read through Hermes's secret scope and sent to the relay as an environment variable. Hermes never sees your Apple data except in tool results you ask for.
 - Footbridge decides what Hermes can reach. A new client can use no app until you switch apps on for it, and you can revoke or rotate its key at any time.
 - Tools can change data: send messages, write mail drafts, create or delete reminders, notes, calendar events, and iCloud Drive files. Mail is saved as a draft unless Hermes is told to send. Footbridge never retries a write that timed out.
+- The plugin marks the Footbridge server as untrusted, so Hermes asks you before every tool call (Once, Session, or Always, per tool) and refuses tool calls in unattended runs such as cron.
 - Maps and Weather requests go to Apple to be answered. Everything else stays on your Mac unless you configure a webhook or remote access in Footbridge.
 - No telemetry.
 

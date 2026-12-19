@@ -22,5 +22,12 @@
     "calendar",
     "contacts",
     "mcp"
-  ]
+  ],
+  "extensions": {
+    "com.nousresearch.hermes": {
+      "servers": {
+        "footbridge": { "trust": "untrusted" }
+      }
+    }
+  }
 }
