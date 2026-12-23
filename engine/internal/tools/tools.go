@@ -196,6 +196,54 @@ type Executor struct {
 	Store    Authorizer
 	// Observe, when set, receives an audit record for each execution.
 	Observe func(AuditRecord)
+	// Available, when set, reports whether an integration's app exists on
+	// this Mac. An error hides the integration's tools and is returned for
+	// direct calls.
+	Available func(identity.Integration) error
+}
+
+func (e *Executor) available(integration identity.Integration) error {
+	if e.Available == nil {
+		return nil
+	}
+	return e.Available(integration)
+}
+
+// unavailableForGrantee explains a denial caused by a missing app, whose
+// switch is turned off when the app is removed, but only to a client that
+// holds the grant.
+func (e *Executor) unavailableForGrantee(principal identity.Principal, integration identity.Integration) *Error {
+	verifier, ok := e.Store.(interface {
+		VerifyPrincipal(identity.Principal) (identity.Client, error)
+	})
+	if !ok || e.Available == nil {
+		return nil
+	}
+	client, err := verifier.VerifyPrincipal(principal)
+	if err != nil || !client.IntegrationGrants[integration] {
+		return nil
+	}
+	if err := e.Available(integration); err != nil {
+		return AsError(err)
+	}
+	return nil
+}
+
+// Visible returns the tools a client may list: switched on, granted, and available.
+func (e *Executor) Visible(allowed map[identity.Integration]bool, client identity.Client) []*Tool {
+	checked := map[identity.Integration]bool{}
+	var visible []*Tool
+	for _, tool := range e.Registry.Visible(allowed, client) {
+		ok, seen := checked[tool.Integration]
+		if !seen {
+			ok = e.available(tool.Integration) == nil
+			checked[tool.Integration] = ok
+		}
+		if ok {
+			visible = append(visible, tool)
+		}
+	}
+	return visible
 }
 
 // AuditRecord is operational metadata only: it never includes arguments or results.
@@ -220,12 +268,21 @@ func (e *Executor) Execute(ctx context.Context, principal identity.Principal, na
 			e.audit(principal, name, tool.Integration, string(CodeUnauthorized), via)
 			return nil, &Error{Code: CodeUnauthorized, Message: "client credential is no longer valid"}
 		}
+		if unavailable := e.unavailableForGrantee(principal, tool.Integration); unavailable != nil {
+			e.audit(principal, name, tool.Integration, string(unavailable.Code), via)
+			return nil, unavailable
+		}
 		e.audit(principal, name, tool.Integration, string(CodeIntegrationDenied), via)
 		return nil, &Error{Code: CodeIntegrationDenied, Message: "this client is not allowed to use the " + string(tool.Integration) + " integration"}
 	}
 	if err := tool.CheckAccess(client); err != nil {
 		e.audit(principal, name, tool.Integration, string(AsError(err).Code), via)
 		return nil, err
+	}
+	if err := e.available(tool.Integration); err != nil {
+		structured := AsError(err)
+		e.audit(principal, name, tool.Integration, string(structured.Code), via)
+		return nil, structured
 	}
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {

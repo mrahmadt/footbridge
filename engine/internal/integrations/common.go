@@ -55,6 +55,7 @@ func Register(registry *tools.Registry, deps Deps) {
 	registry.Register(shortcutsTools(d)...)
 	registry.Register(mailTools(d)...)
 	registry.Register(messagesTools(d)...)
+	registry.Register(whatsappTools(d)...)
 	registry.Register(iCloudDriveTools(d)...)
 	registry.Register(mapsTools(d)...)
 	registry.Register(locationTools(d)...)

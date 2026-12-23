@@ -15,7 +15,7 @@ metadata:
 
 # Footbridge
 
-Footbridge is a menu-bar app for macOS that gives MCP clients access to the Apple apps on the Mac: Messages (SMS and iMessage), iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather. It has 75 tools. This skill connects OpenClaw to it and explains how to use the tools safely.
+Footbridge is a menu-bar app for macOS that gives MCP clients access to the Apple apps on the Mac: Messages (SMS and iMessage), WhatsApp (read only), iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather. It has 79 tools. This skill connects OpenClaw to it and explains how to use the tools safely.
 
 OpenClaw's Gateway must run on the same Mac as Footbridge, as the same macOS user. Footbridge supports Apple silicon and Intel Macs with macOS 14 or later.
 

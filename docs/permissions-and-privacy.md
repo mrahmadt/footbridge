@@ -20,6 +20,7 @@ Request permissions in **Settings › Permissions**. Each permission only lets F
 | Automation: Shortcuts Events | Shortcuts | List shortcuts and find the one a client asks to inspect or run |
 | Mail folder | Mail and its webhooks | Read Mail's local index and messages (`~/Library/Mail`) |
 | Messages folder | Messages and its webhooks | Read the local Messages database (`~/Library/Messages/chat.db`) |
+| WhatsApp data | WhatsApp | Read WhatsApp for Mac's chat database (`~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared`) |
 | Folder selection | iCloud Drive | For each client, the system folder picker lets you choose iCloud Drive or folders inside it; no broad file-system permission is requested |
 | Local Network | Private-network access and private webhook receivers | Serve clients and deliver webhooks on your local network |
 
@@ -31,6 +32,8 @@ Footbridge does not request Accessibility, Screen Recording, Input Monitoring, C
 
 **Mail folder** and **Messages folder** are checked separately. Choose **Open System Settings**, then select Footbridge under **Privacy & Security › Full Disk Access**. On macOS 27.3 or later, choose just `~/Library/Mail`, `~/Library/Messages`, or both when macOS offers protected folders. On earlier versions, enable Full Disk Access. Footbridge opens the databases read-only and never writes to any Apple app's database.
 
+**WhatsApp data shows "Not checked"** until the WhatsApp integration is on or you choose **Request**, because checking can make macOS ask whether Footbridge may access data from other apps. Allow it when asked. If you chose not to, choose **Open System Settings** and turn on Footbridge under **Privacy & Security › Full Disk Access**. If WhatsApp for Mac isn't installed, the row says so and offers **Get WhatsApp**. Footbridge opens WhatsApp's database read-only and never writes to it.
+
 Mail and Messages webhooks also monitor local database-directory change notifications, including SQLite write-ahead logs, while there is an enabled, authorized subscription and the encryption key is unlocked. Notifications only prompt a read-only check; they do not contain message payloads or leave the Mac. This adds no macOS permission category. Periodic checks continue if monitoring is unavailable.
 
 **Revoking a permission** in System Settings takes effect immediately. Tools that need it return a permission error rather than an empty result, and the Permissions page shows the new status.
@@ -38,7 +41,7 @@ Mail and Messages webhooks also monitor local database-directory change notifica
 ## Clients and grants
 
 - Each client has its own key or OAuth sign-in and starts with no integrations.
-- Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive have **Off**, **Read Only**, and **Full Access** levels per client. Read Only permits content retrieval, including attachments and webhook deliveries, but refuses changes and app-opening actions. It still exposes the content to the client; it is not a privacy filter. These are Footbridge permissions, separate from macOS privacy permissions.
+- Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive have **Off**, **Read Only**, and **Full Access** levels per client. WhatsApp has only read tools, so Read Only and Full Access give the same access today. Read Only permits content retrieval, including attachments and webhook deliveries, but refuses changes and app-opening actions. It still exposes the content to the client; it is not a privacy filter. These are Footbridge permissions, separate from macOS privacy permissions.
 - **Settings › Integrations** turns an integration off for every client, whatever their grants.
 - Grants are checked on every request, for tool lists and calls, low-context discovery and dispatch, interactive-card actions, attachments, and webhook subscriptions and deliveries. A client can't reach a disabled integration by calling a tool name it already knows.
 - **Shortcuts is a broad trust grant.** A shortcut can reach other apps, files, and network services on its own. Turning Mail off doesn't stop a shortcut from using Mail.

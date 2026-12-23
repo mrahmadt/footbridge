@@ -15,6 +15,12 @@ This page lists what Footbridge doesn't do.
 - **Messages and SMS** need the Mac signed in to Messages with your Apple Account. SMS also needs an iPhone with Text Message Forwarding turned on for this Mac. The Mac can't send or receive carrier SMS on its own.
 - **Sent isn't delivered.** For Messages and Mail, `accepted_locally` means the app accepted the message, not that the recipient received it.
 - **Messages and Mail are read from their local data.** Footbridge reads these apps' databases read-only, with Full Disk Access or, on macOS 27.3 and later, access to just their folders. A macOS or app update can change their format; Footbridge then reports `unsupported_schema` or `unsupported_format` instead of guessing, until a release supports the new format.
+- **WhatsApp is read-only and needs WhatsApp for Mac.** Footbridge can find chats, read messages, search, and return unread messages, but can't send messages, mark chats as read, or download media. It reads WhatsApp's own data on this Mac, which WhatsApp doesn't document, so a WhatsApp update can stop it working; Footbridge then returns `unsupported_schema` until a release supports the new format.
+- **WhatsApp unread counts reset only in WhatsApp.** Reading a chat through Footbridge doesn't mark it as read. An unread chat can show `incomplete` when WhatsApp counts more unread messages than this Mac has stored.
+- **WhatsApp data on this Mac only.** Only messages WhatsApp for Mac has synced are available. Media and voice messages that WhatsApp hasn't downloaded are reported as not downloaded, and voice messages aren't transcribed.
+- **Some WhatsApp chats have no phone number.** WhatsApp doesn't store a phone number for some one-to-one chats and group members, so they can only be found by name. Some business messages come back as `other`.
+- **Locked WhatsApp chats** are recognized by a marker in WhatsApp's data. If a WhatsApp update changes that marker, Footbridge stops recognizing locked chats until a release supports the change, so a client could read them.
+- **After installing WhatsApp for Mac,** turn WhatsApp on in **Settings › Integrations**, then reconnect clients so they see its tools.
 - **Mail content must be downloaded.** Message text and attachments that Mail hasn't downloaded yet aren't available.
 - **Mail attachments** can only be added from folders you list under **Settings › Integrations › Mail attachment folders**. There are none by default.
 - **Replying and forwarding** need the original message outside Trash and Drafts. Mail can stop answering automation requests after being asked to reply to a deleted draft, so Footbridge refuses these cases with `unsupported_operation`. If a reply or forward times out, Mail may be showing a dialog or be busy; check Mail and its Drafts mailbox before trying again. If Mail stops responding to requests, quit and reopen it.
@@ -30,7 +36,7 @@ This page lists what Footbridge doesn't do.
 - **Weather setup needs Shortcuts approvals.** After the owner adds the Footbridge Weather shortcut, Footbridge runs its current, daily and hourly actions once for Cupertino, California so Shortcuts can ask for approval while the owner is present. Choose **Always Allow** for each action. If setup runs fail, the Weather row lists the affected actions and offers a retry. The sample place details are sent to Apple. If the shortcut is renamed, edited, deleted, or duplicated, Weather stops working until the owner fixes it; a later Footbridge version that changes the shortcut may require deleting and re-adding it.
 - **Weather values follow the Mac.** Measurements use the Mac's units and number format, and times use the Mac's time zone. A daily period's `date` is worked out from its start time, which is midnight at the place; for places at UTC−11 or UTC+14 it is one day off. Footbridge recognizes `not_found` and `rate_limited` from the English messages Shortcuts shows, so on a Mac set to another language these come back as `shortcut_failed` with Apple's message.
 - **Weather lookups can be throttled.** Apple's location service limits how many places a Mac can look up in a short time. Footbridge then returns `rate_limited`, which clears after about a minute.
-- **Not included:** controlling the mouse or keyboard, screenshots, general UI automation, running arbitrary scripts, opening places or routes in the Maps app, and integrations other than the eleven listed.
+- **Not included:** controlling the mouse or keyboard, screenshots, general UI automation, running arbitrary scripts, opening places or routes in the Maps app, and integrations other than the twelve listed.
 
 ## New-message detection
 
@@ -41,7 +47,7 @@ This page lists what Footbridge doesn't do.
 
 ## Clients and access
 
-- **Integration-level grants.** Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive support Off, Read Only, and Full Access per client. There are no individual action toggles, send-only modes, or per-mailbox/contact/note restrictions. iCloud Drive additionally restricts folders and gates public sharing separately.
+- **Integration-level grants.** Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive support Off, Read Only, and Full Access per client. There are no individual action toggles, send-only modes, or per-mailbox/contact/note restrictions. iCloud Drive additionally restricts folders and gates public sharing separately.
 - **Low-context mode and interactive results** don't work together. When low-context mode is on, the client gets standard results without cards.
 - **Clients with single-type schemas.** Some optional tool fields are declared as `"type": ["null", …]`. That is valid JSON Schema, but clients that accept only one type per field may reject or simplify those tools.
 - **The stdio relay** needs the Footbridge app to be running.

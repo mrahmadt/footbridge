@@ -104,13 +104,18 @@ struct OAuthConsentSheet: View {
                                         .frame(width: 20)
                                         .foregroundStyle(.secondary)
                                     Text(integration.title)
-                                    if !model.isIntegrationEnabled(integration) {
+                                    if !model.isAvailable(integration) {
+                                        Text("Not installed")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else if !model.isIntegrationEnabled(integration) {
                                         Text("Off for all clients")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
                                 }
                             }
+                            .disabled(!model.isAvailable(integration))
                         }
                     } header: {
                         Text("Allowed integrations")

@@ -353,7 +353,11 @@ private struct ClientIntegrationAccessRow: View {
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(integration.title)
-                    if !globallyEnabled {
+                    if !model.isAvailable(integration) {
+                        Text("WhatsApp for Mac isn't installed")
+                            .font(.caption)
+                            .foregroundStyle(Palette.chromeYellow)
+                    } else if !globallyEnabled {
                         Text("Off for all clients in Integrations")
                             .font(.caption)
                             .foregroundStyle(Palette.chromeYellow)
@@ -369,7 +373,7 @@ private struct ClientIntegrationAccessRow: View {
                 }
             }
         }
-        .disabled(!client.active || model.isMutating)
+        .disabled(!client.active || model.isMutating || (!model.isAvailable(integration) && client.access(to: integration) == .off))
     }
 }
 
@@ -418,13 +422,18 @@ private struct NewClientSheet: View {
                                     .frame(width: 20)
                                     .foregroundStyle(.secondary)
                                 Text(integration.title)
-                                if !model.isIntegrationEnabled(integration) {
+                                if !model.isAvailable(integration) {
+                                    Text("Not installed")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                } else if !model.isIntegrationEnabled(integration) {
                                     Text("Off for all clients")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                             }
                         }
+                        .disabled(!model.isAvailable(integration))
                     }
                 } header: {
                     Text("Allowed integrations")
