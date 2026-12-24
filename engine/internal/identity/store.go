@@ -27,6 +27,7 @@ const (
 	Notes       Integration = "notes"
 	Mail        Integration = "mail"
 	Messages    Integration = "messages"
+	WhatsApp    Integration = "whatsapp"
 	Shortcuts   Integration = "shortcuts"
 	ICloudDrive Integration = "icloud_drive"
 	Maps        Integration = "maps"
@@ -35,7 +36,7 @@ const (
 )
 
 // AllIntegrations lists every integration in display order.
-var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location, Weather}
+var AllIntegrations = []Integration{Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location, Weather}
 
 type AccessLevel string
 
@@ -47,7 +48,7 @@ const (
 
 func (i Integration) SupportsAccessLevels() bool {
 	switch i {
-	case Messages, Mail, Calendar, Reminders, Notes, Contacts, ICloudDrive:
+	case Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, ICloudDrive:
 		return true
 	default:
 		return false

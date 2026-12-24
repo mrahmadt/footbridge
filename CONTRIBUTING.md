@@ -82,7 +82,7 @@ CI fails if `THIRD_PARTY_LICENSES.md` is out of date. Update `NOTICE` when a dep
 - **Never retry a write automatically** after a timeout or an unknown outcome.
 - **Pass values to scripts as parameters**, never by building script text from client input. Don't add tools that run arbitrary scripts or shell commands.
 - **Don't log content or secrets.** Logs and audit records hold metadata only: no message text, keys, tokens, or attachment contents.
-- **Keep the integration-level grant model.** Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive use Off, Read Only, or Full Access per client, not individual action toggles. New grants default to Read Only. Classify read-only tools accurately and enforce write access in the engine; MCP annotations alone are not authorization. iCloud Drive folders and public sharing remain separate restrictions.
+- **Keep the integration-level grant model.** Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive use Off, Read Only, or Full Access per client, not individual action toggles. New grants default to Read Only. Classify read-only tools accurately and enforce write access in the engine; MCP annotations alone are not authorization. iCloud Drive folders and public sharing remain separate restrictions.
 - **Request only needed permissions.** Don't add Accessibility, Screen Recording, or similar permissions.
 - **Write your own code.** Contributions must be your own work or properly licensed, and must keep required license notices. Don't copy code, text, or assets from other products.
 - **Use synthetic test data.** Fixtures and test evidence must never contain real personal data or credentials.

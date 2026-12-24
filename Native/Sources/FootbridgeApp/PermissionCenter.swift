@@ -4,6 +4,7 @@ import CoreLocation
 import CoreServices
 import EventKit
 import Foundation
+import FootbridgeNative
 import Network
 
 enum PermissionKind: String, CaseIterable, Identifiable {
@@ -19,6 +20,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
     case shortcutsAutomation
     case mailFolder
     case messagesFolder
+    case whatsappData
     case localNetwork
 
     var id: String { rawValue }
@@ -37,6 +39,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .shortcutsAutomation: "Shortcuts Events"
         case .mailFolder: "Mail folder"
         case .messagesFolder: "Messages folder"
+        case .whatsappData: "WhatsApp data"
         case .localNetwork: "Local Network"
         }
     }
@@ -67,6 +70,8 @@ enum PermissionKind: String, CaseIterable, Identifiable {
             "Read Mail's local index and messages for search and new-mail events. On macOS 27.3 or later, allow just the Mail folder. On earlier versions, use Full Disk Access."
         case .messagesFolder:
             "Read Messages history for search and new-message events. On macOS 27.3 or later, allow just the Messages folder. On earlier versions, use Full Disk Access."
+        case .whatsappData:
+            "Read WhatsApp for Mac's chats when WhatsApp is on. Allow it when macOS asks about data from other apps, or use Full Disk Access."
         case .localNetwork:
             "Serve clients and deliver webhooks on your private network when you configure it."
         }
@@ -86,6 +91,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .notesAutomation: .integration(.notes)
         case .messagesAutomation: .integration(.messages)
         case .shortcutsAutomation: .integration(.shortcuts)
+        case .whatsappData: .integration(.whatsapp)
         case .location: .system("location")
         case .mailFolder, .messagesFolder: .system("folder")
         case .localNetwork: .system("network")
@@ -117,7 +123,7 @@ enum PermissionKind: String, CaseIterable, Identifiable {
         case .location: "Privacy_LocationServices"
         case .mailAutomation, .notesAutomation, .messagesAutomation,
              .calendarAutomation, .remindersAutomation, .shortcutsAutomation: "Privacy_Automation"
-        case .mailFolder, .messagesFolder: "Privacy_AllFiles"
+        case .mailFolder, .messagesFolder, .whatsappData: "Privacy_AllFiles"
         case .localNetwork: "Privacy_LocalNetwork"
         }
     }
@@ -174,6 +180,16 @@ final class PermissionCenter: ObservableObject {
     }
     private var activationObserver: NSObjectProtocol?
 
+    /// Reading WhatsApp's data can make macOS ask about access to other apps' data,
+    /// so it is checked only while the WhatsApp integration is on, or when asked to.
+    nonisolated static let whatsAppNotInstalled = "WhatsApp for Mac isn't installed"
+    private var whatsAppDataRequested = false
+    var checksWhatsAppData = false {
+        didSet {
+            if checksWhatsAppData != oldValue { refreshWhatsAppData() }
+        }
+    }
+
     init(defaults: UserDefaults = .standard, localNetworkCheck: LocalNetworkCheck? = nil) {
         self.defaults = defaults
         startLocalNetworkCheck = localNetworkCheck ?? Self.probeLocalNetwork
@@ -203,6 +219,10 @@ final class PermissionCenter: ObservableObject {
             }
             if kind == .location {
                 locationAuthorization.refresh()
+                continue
+            }
+            if kind == .whatsappData {
+                refreshWhatsAppData()
                 continue
             }
             if let bundleIdentifier = kind.automationBundleIdentifier {
@@ -250,6 +270,33 @@ final class PermissionCenter: ObservableObject {
         case .localNetwork:
             statuses[kind] = .requesting
             checkLocalNetwork()
+        case .whatsappData:
+            guard status(for: kind) != .checking else { return }
+            whatsAppDataRequested = true
+            statuses[kind] = .checking
+            checkWhatsAppData(openSettingsIfDenied: true)
+        }
+    }
+
+    private func refreshWhatsAppData() {
+        guard status(for: .whatsappData) != .checking else { return }
+        if checksWhatsAppData || whatsAppDataRequested {
+            if statuses[.whatsappData] == nil { statuses[.whatsappData] = .checking }
+            checkWhatsAppData(openSettingsIfDenied: false)
+        } else {
+            statuses[.whatsappData] = WhatsAppOps.installation().installed ? .appNotRunning : .unavailable(Self.whatsAppNotInstalled)
+        }
+    }
+
+    /// The check runs off the main thread because macOS may hold the read while it asks.
+    private func checkWhatsAppData(openSettingsIfDenied: Bool) {
+        Task { [weak self] in
+            let result = await Task.detached(priority: .utility) { Self.whatsAppDataStatus() }.value
+            guard let self else { return }
+            statuses[.whatsappData] = result
+            if openSettingsIfDenied, result == .notGrantedInSettings {
+                openSystemSettings(for: .whatsappData)
+            }
         }
     }
 
@@ -420,6 +467,8 @@ final class PermissionCenter: ObservableObject {
             return mailFolderStatus(home: home)
         case .messagesFolder:
             return messagesFolderStatus(home: home)
+        case .whatsappData:
+            return .appNotRunning
         case .mailAutomation, .notesAutomation, .messagesAutomation,
              .calendarAutomation, .remindersAutomation, .shortcutsAutomation, .localNetwork, .location:
             return .notRequested
@@ -437,6 +486,28 @@ final class PermissionCenter: ObservableObject {
         } catch CocoaError.fileReadNoSuchFile {
             return .unavailable("Mail isn't set up on this Mac")
         } catch {
+            return .unavailable("Check failed")
+        }
+    }
+
+    /// Opens WhatsApp's chat database without reading it. EPERM means macOS withheld access to WhatsApp's data.
+    nonisolated static func whatsAppDataStatus(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        installed: Bool = WhatsAppOps.installation().installed
+    ) -> PermissionStatus {
+        guard installed else { return .unavailable(whatsAppNotInstalled) }
+        let path = home.appendingPathComponent("Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite").path
+        let descriptor = open(path, O_RDONLY)
+        if descriptor >= 0 {
+            close(descriptor)
+            return .granted
+        }
+        switch errno {
+        case EPERM, EACCES:
+            return .notGrantedInSettings
+        case ENOENT:
+            return .unavailable("Open WhatsApp for Mac and sign in")
+        default:
             return .unavailable("Check failed")
         }
     }

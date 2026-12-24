@@ -1,6 +1,6 @@
 # Footbridge for Hermes
 
-Gives Hermes access to the Apple apps on your Mac through [Footbridge](https://github.com/mrahmadt/footbridge), a menu-bar app that speaks MCP: SMS and iMessage in Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather (75 tools in 11 integrations).
+Gives Hermes access to the Apple apps on your Mac through [Footbridge](https://github.com/mrahmadt/footbridge), a menu-bar app that speaks MCP: SMS and iMessage in Messages, WhatsApp (read only), iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather (79 tools in 12 integrations).
 
 This is a portable Agent Plugins v1 package: `mcp.json` registers the Footbridge stdio server and `skills/footbridge/` tells Hermes how to use it safely.
 

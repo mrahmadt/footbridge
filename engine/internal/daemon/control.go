@@ -576,6 +576,9 @@ func (d *Daemon) registerCoreOps() {
 		if err := Decode(raw, &in); err != nil {
 			return nil, err
 		}
+		if in.Enabled && in.Integration == identity.WhatsApp && !d.apps.whatsAppInstalled(true) {
+			return nil, &tools.Error{Code: tools.CodeSourceUnavailable, Message: "WhatsApp for Mac isn't installed. Install it from the App Store, then turn WhatsApp on."}
+		}
 		if err := d.store.SetIntegrationEnabled(in.Integration, in.Enabled); err != nil {
 			return nil, err
 		}

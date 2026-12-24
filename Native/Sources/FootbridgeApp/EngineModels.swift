@@ -2,6 +2,7 @@ import Foundation
 
 enum Integration: String, CaseIterable, Identifiable, Codable {
     case messages
+    case whatsapp
     case mail
     case calendar
     case reminders
@@ -17,7 +18,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
 
     var supportsAccessLevels: Bool {
         switch self {
-        case .messages, .mail, .calendar, .reminders, .notes, .contacts, .icloud_drive: true
+        case .messages, .whatsapp, .mail, .calendar, .reminders, .notes, .contacts, .icloud_drive: true
         default: false
         }
     }
@@ -25,6 +26,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self {
         case .messages: "Messages"
+        case .whatsapp: "WhatsApp"
         case .mail: "Mail"
         case .calendar: "Calendar"
         case .reminders: "Reminders"
@@ -41,6 +43,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     var symbol: String {
         switch self {
         case .messages: "message"
+        case .whatsapp: "bubble.left.and.text.bubble.right"
         case .mail: "envelope"
         case .calendar: "calendar"
         case .reminders: "checklist"
@@ -58,6 +61,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .messages:
             "Search chats and messages, read conversations, and send iMessage or SMS."
+        case .whatsapp:
+            "Find chats, read conversations and unread messages, and search messages in WhatsApp for Mac."
         case .mail:
             "Search and read mail, compose drafts, send, reply, forward, move, and open messages."
         case .calendar:
@@ -85,6 +90,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     var permissions: [PermissionKind] {
         switch self {
         case .messages: [.messagesFolder, .messagesAutomation]
+        case .whatsapp: [.whatsappData]
         case .mail: [.mailFolder, .mailAutomation]
         case .calendar: [.calendars, .calendarAutomation]
         case .reminders: [.reminders, .remindersAutomation]
@@ -102,6 +108,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .messages:
             "SMS needs Text Message Forwarding turned on for this Mac on your iPhone. A sent message is accepted by Messages; delivery is not confirmed."
+        case .whatsapp:
+            "Reads WhatsApp for Mac's data on this Mac. Nothing is marked as read, and locked and hidden chats are never read."
         case .shortcuts:
             "Broad trust: a shortcut can reach other apps, files, and network services on its own. Turning other integrations off does not stop a shortcut from using them."
         case .maps:

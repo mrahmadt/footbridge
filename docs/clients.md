@@ -126,7 +126,7 @@ The repository carries listing files for MCP directories and agent platforms. Th
 
 | Action | Where | Effect |
 |---|---|---|
-| Change access | Client's **Allowed integrations** | Choose **Off**, **Read Only**, or **Full Access** for Messages, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive; applies to the next request, including open connections |
+| Change access | Client's **Allowed integrations** | Choose **Off**, **Read Only**, or **Full Access** for Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive; applies to the next request, including open connections |
 | Turn an integration off for everyone | **Settings › Integrations** | Blocks it for every client regardless of their grants |
 | Rotate the key | **Rotate Key…** | The old key stops working immediately; OAuth sign-ins for the client end |
 | Revoke | **Revoke…** | The key stops working immediately and can't be restored |

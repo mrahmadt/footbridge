@@ -24,7 +24,10 @@ final class AppModel: ObservableObject {
     private let keepAwake = KeepAwake()
 
     @Published private(set) var engineState: EngineState = .stopped
-    @Published private(set) var status: EngineStatus?
+    @Published private(set) var status: EngineStatus? {
+        didSet { permissions.checksWhatsAppData = status?.isEnabled(.whatsapp) ?? false }
+    }
+    @Published private(set) var whatsAppInstalled = WhatsAppOps.installation().installed
     @Published private(set) var clients: [ClientInfo] = []
     @Published private(set) var settings: EngineSettings?
     @Published private(set) var tools: [ToolInfo] = []
@@ -49,6 +52,7 @@ final class AppModel: ObservableObject {
     let engineExecutableURL: URL
     private var engine: EngineConnection?
     private var pollTimer: Timer?
+    private var activationObserver: NSObjectProtocol?
 
     init() {
         keepsMacAwake = UserDefaults.standard.object(forKey: Self.keepAwakeKey) as? Bool ?? true
@@ -82,6 +86,13 @@ final class AppModel: ObservableObject {
             engine?.start()
         }
         updateKeepAwake()
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshWhatsAppInstallation() }
+        }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.engineState == .running else { return }
@@ -250,6 +261,20 @@ final class AppModel: ObservableObject {
 
     func isIntegrationEnabled(_ integration: Integration) -> Bool {
         status?.isEnabled(integration) ?? false
+    }
+
+    /// Whether the app an integration reads is on this Mac. Only WhatsApp depends on a third-party app.
+    func isAvailable(_ integration: Integration) -> Bool {
+        integration != .whatsapp || whatsAppInstalled
+    }
+
+    /// WhatsApp for Mac can be installed or removed at any time. If it is gone while
+    /// WhatsApp is on, the integration is turned off and stays off.
+    func refreshWhatsAppInstallation() {
+        whatsAppInstalled = WhatsAppOps.installation().installed
+        if !whatsAppInstalled, isIntegrationEnabled(.whatsapp), !isMutating {
+            setIntegration(.whatsapp, enabled: false)
+        }
     }
 
     func setIntegration(_ integration: Integration, enabled: Bool) {
