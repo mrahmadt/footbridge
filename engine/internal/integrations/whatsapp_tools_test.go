@@ -63,13 +63,19 @@ func TestWhatsAppToolDescriptionsMarkTextAsUntrusted(t *testing.T) {
 		if tool.Integration != identity.WhatsApp {
 			continue
 		}
+		if !tool.ReadOnly {
+			if tool.Name != "whatsapp_send_message" {
+				t.Errorf("%s is an unexpected WhatsApp tool that changes data", tool.Name)
+			}
+			continue
+		}
 		found++
-		if !tool.ReadOnly || !strings.HasSuffix(tool.Description, whatsappUntrusted) {
-			t.Errorf("%s must be read-only and end with the untrusted-text warning", tool.Name)
+		if !strings.HasSuffix(tool.Description, whatsappUntrusted) {
+			t.Errorf("%s must end with the untrusted-text warning", tool.Name)
 		}
 	}
 	if found != 4 {
-		t.Fatalf("found %d WhatsApp tools", found)
+		t.Fatalf("found %d WhatsApp read tools", found)
 	}
 }
 

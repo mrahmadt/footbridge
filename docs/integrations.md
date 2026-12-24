@@ -1,6 +1,6 @@
 # Integrations and tools
 
-Footbridge provides 79 tools across twelve integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client.
+Footbridge provides 80 tools across twelve integrations. A client sees and can call only the tools of integrations that are switched on globally in **Settings › Integrations** and granted to that client.
 
 For Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, and iCloud Drive, **Read Only** exposes retrieval tools; **Full Access** also permits supported changes and opening items in their apps. Calling a write tool directly or through an interactive card does not bypass this restriction. iCloud Drive public sharing has its own opt-in grant, independent of file write access.
 
@@ -56,7 +56,7 @@ To read history, allow the **Messages folder** (`~/Library/Messages`) on macOS 2
 
 ## WhatsApp
 
-WhatsApp needs [WhatsApp for Mac](https://apps.apple.com/app/id310633997) installed and signed in on this Mac. Footbridge reads WhatsApp's chat database on this Mac read-only and changes nothing: it can't send messages, and reading a chat doesn't mark it as read. When macOS asks whether Footbridge may access data from other apps, allow it, or turn on **Full Disk Access** for Footbridge.
+WhatsApp needs [WhatsApp for Mac](https://apps.apple.com/app/id310633997) installed and signed in on this Mac. Footbridge reads WhatsApp's chat database on this Mac read-only and never writes to it, and reading a chat doesn't mark it as read. Clients with **Full Access** can send text messages through the Footbridge WhatsApp Send shortcut, which you add once; see **Sending** below. When macOS asks whether Footbridge may access data from other apps, allow it, or turn on **Full Disk Access** for Footbridge.
 
 If WhatsApp for Mac isn't installed, the integration can't be turned on and its tools aren't offered to clients. If WhatsApp is removed later, Footbridge turns the integration off and tools return `source_unavailable`. After installing WhatsApp, reconnect clients so they see its tools.
 
@@ -66,6 +66,7 @@ If WhatsApp for Mac isn't installed, the integration can't be turned on and its 
 | `whatsapp_get_chat` | | Reads a chat newest first by `chat_id`, phone number, contact name, or group name; with `unread_only`, returns just its unread messages |
 | `whatsapp_search_messages` | | Searches message text and captions by chat, sender (including `me`), and date |
 | `whatsapp_get_unread` | | Returns unread messages across all chats and groups, most recently active chat first |
+| `whatsapp_send_message` | Yes | Sends one text message to a chat, a phone number, or a group |
 
 - **Unread messages.** `whatsapp_get_unread` returns up to `limit` chats (default 20, maximum 100) and up to `per_chat_limit` messages for each (default 20, maximum 200). Each chat has WhatsApp's `unread_count`, the number returned, and `incomplete` when this Mac has fewer messages than the count. A chat you marked as unread has `marked_unread` and its latest message. Archived chats are left out unless `include_archived` is set, and groups can be left out with `include_groups`. To get the unread messages of one chat, contact, or group, use `whatsapp_get_chat` with `unread_only`. Counts reset only when you open the chat in WhatsApp.
 - **Finding a chat.** `chat_id` from `whatsapp_search_chats` is the most reliable. A phone number with its country code must match exactly; without it, the end of the number is matched. Group names ignore case, spacing, and direction marks, but not spelling. When more than one chat matches, the candidates are returned and nothing is read. When no group matches, similar group names are suggested.
@@ -75,6 +76,12 @@ If WhatsApp for Mac isn't installed, the integration can't be turned on and its 
 - **Text search** ignores case, diacritics, and Arabic spelling variants such as hamza forms, taa marbuta, alef maqsura, tatweel, and harakat. It examines up to `scan_limit` recent messages (default 20,000, maximum 200,000) and reports when it stopped early.
 - **Left out.** Hidden and locked chats, broadcast lists, status updates, channels, and system notices such as "joined the group" are never read.
 - **New-message webhooks.** A subscription in **Settings › Webhooks** can send each new WhatsApp message to your own HTTPS endpoint, with the same chats and messages left out. See [Webhooks](webhooks/README.md).
+- **Sending.** Sending needs the Footbridge WhatsApp Send shortcut. In **Settings › Integrations**, choose **Add Shortcut…** in the WhatsApp row. Footbridge signs the shortcut on this Mac and opens it in Shortcuts, where you click **Add Shortcut**. Then send a test message from the same row; it goes to your own number unless you change it. When Shortcuts asks whether the shortcut may send with WhatsApp, choose **Always Allow**. Footbridge never sends a message on its own.
+- **Recipients.** `whatsapp_send_message` takes exactly one of `chat_id`, `phone`, or `group_name`, plus `text` of up to 20,000 characters. A `phone` must include the country code, such as `+15551234567`, and doesn't need an existing chat. `known_recipient` is `true` when a chat on this Mac is stored with that number; it can be `false` for someone you already chat with, because WhatsApp doesn't store the number for some chats. A group must be one you're still a member of, matched by its full name. A one-to-one chat that WhatsApp stores without a phone number can't be sent to.
+- **Send results.** `status` is `accepted_locally`, `unknown`, or `failed`. `accepted_locally` means WhatsApp on this Mac accepted the message; it doesn't mean the message was delivered. `recorded_locally` says whether the message already appears in this Mac's WhatsApp history, with its `message_id`. A message is never resent automatically. When the status is `unknown`, check the chat with `whatsapp_get_chat` before sending again.
+- **Send limits.** One message at a time, at least 5 seconds apart, and at most 30 an hour across all clients. Otherwise the tool returns `rate_limited` with `retry_after_seconds`. Messages are text only: no attachments, replies, mentions, or reactions.
+- **Paused sending.** A send that times out usually means Shortcuts is waiting for permission. Footbridge then refuses further sends with `permission_required` until a test message from the WhatsApp row goes through.
+- **Can this client send?** Read results include `can_send`. When it's `false`, `send_blocked` says why: `read_only_access`, `shortcut_not_set_up`, `duplicate_shortcuts`, or `needs_approval`.
 - **Format changes.** A WhatsApp update can change how it stores data. Footbridge checks the parts it needs and returns `unsupported_schema`, naming what's missing and the WhatsApp version, instead of guessing. Message types it doesn't recognize come back as `other` with their raw type, and the result includes a warning.
 
 ## Mail
@@ -191,6 +198,7 @@ Requires **Automation** for Shortcuts Events. Shortcuts run through the `shortcu
 
 - **Bounded runs.** `timeout_seconds` is 1 to 300 (default 60). A run that times out may already have done some of its actions and is never retried automatically.
 - **Broad trust.** A shortcut can use any app, file, or network service its actions allow, whatever this client's other integration grants. Turning Mail off doesn't stop a shortcut from using Mail. Grant Shortcuts only to clients you trust with everything your shortcuts can do. A shortcut may also show its own permission prompts on the Mac.
+- **Footbridge's own shortcuts.** The Footbridge Weather and Footbridge WhatsApp Send shortcuts aren't listed and can't be run here, so clients reach them only through the Weather and WhatsApp tools, with those grants and limits. A shortcut of yours that runs one of them can still use it.
 
 ## iCloud Drive
 

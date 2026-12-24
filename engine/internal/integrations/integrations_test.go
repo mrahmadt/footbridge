@@ -224,7 +224,7 @@ func TestRegisteredToolInventory(t *testing.T) {
 	Register(registry, Deps{Bridge: &fakeBridge{}})
 	want := map[identity.Integration][]string{
 		identity.Messages:  {"messages_get_chat", "messages_search_chats", "messages_search_messages", "messages_send_messages"},
-		identity.WhatsApp:  {"whatsapp_get_chat", "whatsapp_get_unread", "whatsapp_search_chats", "whatsapp_search_messages"},
+		identity.WhatsApp:  {"whatsapp_get_chat", "whatsapp_get_unread", "whatsapp_search_chats", "whatsapp_search_messages", "whatsapp_send_message"},
 		identity.Mail:      {"mail_compose_message", "mail_delete_message", "mail_forward_message", "mail_get_attachment", "mail_get_messages", "mail_get_thread", "mail_list_accounts", "mail_list_mailboxes", "mail_move_message", "mail_open_message", "mail_reply_message", "mail_search_messages", "mail_update_read_state"},
 		identity.Calendar:  {"calendar_cancel_event", "calendar_create_event", "calendar_find_available_times", "calendar_list_calendars", "calendar_open_event", "calendar_reschedule_event", "calendar_search_events", "calendar_update_event"},
 		identity.Reminders: {"reminders_complete_reminder", "reminders_create_list", "reminders_create_reminder", "reminders_delete_list", "reminders_delete_reminder", "reminders_list_lists", "reminders_open_reminder", "reminders_search_reminders", "reminders_update_list", "reminders_update_reminder"},
@@ -265,10 +265,10 @@ func TestRegisteredToolInventory(t *testing.T) {
 		}
 		total += len(names)
 	}
-	if len(registry.All()) != total || total != 79 {
-		t.Fatalf("registered %d tools, want 79", len(registry.All()))
+	if len(registry.All()) != total || total != 80 {
+		t.Fatalf("registered %d tools, want 80", len(registry.All()))
 	}
-	for _, name := range []string{"messages_send_messages", "mail_compose_message", "mail_reply_message", "mail_forward_message", "shortcuts_run"} {
+	for _, name := range []string{"messages_send_messages", "mail_compose_message", "mail_reply_message", "mail_forward_message", "shortcuts_run", "whatsapp_send_message"} {
 		tool, _ := registry.Lookup(name)
 		if tool.ReadOnly || tool.Idempotent || !tool.OpenWorld {
 			t.Errorf("%s must be a non-idempotent open-world write", name)

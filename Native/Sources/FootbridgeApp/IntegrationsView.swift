@@ -84,6 +84,10 @@ private struct IntegrationRow: View {
                 WeatherShortcutStatus()
                     .padding(.leading, 38)
             }
+            if integration == .whatsapp, available, enabled {
+                WhatsAppSendStatus(model: model)
+                    .padding(.leading, 38)
+            }
             if enabled, !missing.isEmpty {
                 HStack(spacing: 8) {
                     Label(

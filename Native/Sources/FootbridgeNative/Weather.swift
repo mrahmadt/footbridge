@@ -71,39 +71,14 @@ public enum WeatherOps {
 
     /// The number of shortcuts named "Footbridge Weather" in the owner's library.
     public static func installedShortcutCount() throws -> Int {
-        let result = try runShortcutsCommand(["list"], timeout: 30)
-        guard result.status == 0 else {
-            throw BridgeError("app_unavailable", "Shortcuts could not list your shortcuts")
-        }
-        return String(decoding: result.output, as: UTF8.self)
-            .split(whereSeparator: \.isNewline)
-            .filter { $0 == shortcutName }
-            .count
+        try ShortcutsCLI.count(named: shortcutName)
     }
 
     /// Writes the weather shortcut, signs it on this Mac, and returns the signed file.
     /// Opening the file asks the owner to add it in Shortcuts. The caller removes
     /// the returned file's folder when it is no longer needed.
     public static func makeSignedShortcut() throws -> URL {
-        let fm = FileManager.default
-        let folder = fm.temporaryDirectory.appendingPathComponent("footbridge-weather-\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        do {
-            let unsigned = folder.appendingPathComponent("unsigned.shortcut")
-            try WeatherShortcut.data().write(to: unsigned)
-            let signed = folder.appendingPathComponent("\(shortcutName).shortcut")
-            let result = try runShortcutsCommand(
-                ["sign", "--mode", "people-who-know-me", "--input", unsigned.path, "--output", signed.path], timeout: 60)
-            try? fm.removeItem(at: unsigned)
-            guard result.status == 0, fm.fileExists(atPath: signed.path) else {
-                throw BridgeError("shortcut_failed", "Shortcuts could not sign the weather shortcut",
-                                  details: ["detail": AnyCodable(errorDetail(result.error))])
-            }
-            return signed
-        } catch {
-            try? fm.removeItem(at: folder)
-            throw error
-        }
+        try ShortcutsCLI.makeSigned(WeatherShortcut.data(), name: shortcutName, folderPrefix: "footbridge-weather", what: "weather")
     }
 
     // MARK: Running the shortcut
@@ -158,16 +133,14 @@ public enum WeatherOps {
         ]
         try JSONSerialization.data(withJSONObject: request).write(to: input)
         let output = work.appendingPathComponent("output")
-        let result = try runShortcutsCommand(
+        let result = try ShortcutsCLI.run(
             ["run", shortcutName, "--input-path", input.path, "--output-path", output.path], timeout: timeout)
+        // Weather operations only read data, so a run that misses the deadline is reported as a timeout.
+        if result.timedOut { throw BridgeError("timeout", "Shortcuts did not finish within \(Int(timeout)) seconds") }
         guard result.status == 0 else { throw failure(result.error) }
 
-        let file = (try? fm.contentsOfDirectory(at: work, includingPropertiesForKeys: [.fileSizeKey]))?
-            .first { $0.lastPathComponent.hasPrefix("output") }
-        guard let file, let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 4_000_000 else {
-            throw unexpectedOutput()
-        }
-        return (place, try records(from: String(decoding: try Data(contentsOf: file), as: UTF8.self)))
+        guard let data = ShortcutsCLI.outputFile(in: work, maxBytes: 4_000_000) else { throw unexpectedOutput() }
+        return (place, try records(from: String(decoding: data, as: UTF8.self)))
     }
 
     /// Splits the shortcut's output into its JSON records and checks their format version.
@@ -194,7 +167,7 @@ public enum WeatherOps {
     /// Maps the shortcut's error text to a structured error. The text is localized,
     /// so anything unrecognized is reported as a shortcut failure with the detail.
     static func failure(_ stderr: Data) -> BridgeError {
-        let detail = errorDetail(stderr)
+        let detail = ShortcutsCLI.errorDetail(stderr)
         if detail.contains("kCLErrorDomain error 2") {
             return BridgeError("rate_limited", "Apple's location service is limiting requests from this Mac; try again in a minute")
         }
@@ -203,12 +176,6 @@ public enum WeatherOps {
         }
         return BridgeError("shortcut_failed", "the \(shortcutName) shortcut reported an error",
                            details: ["detail": AnyCodable(detail)])
-    }
-
-    static func errorDetail(_ stderr: Data) -> String {
-        var text = String(decoding: stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("Error: ") { text.removeFirst("Error: ".count) }
-        return bounded(text, 500).0 ?? ""
     }
 
     // MARK: Normalizing records
@@ -281,45 +248,6 @@ public enum WeatherOps {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
         return formatter.number(from: s)?.doubleValue
-    }
-
-    // MARK: Command
-
-    struct CommandResult {
-        let status: Int32
-        let output: Data
-        let error: Data
-    }
-
-    /// Runs `/usr/bin/shortcuts` with a deadline. Weather operations only read data,
-    /// so a run that misses the deadline is stopped and reported as a timeout.
-    static func runShortcutsCommand(_ arguments: [String], timeout: TimeInterval) throws -> CommandResult {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        let outPipe = Pipe(), errPipe = Pipe()
-        process.standardOutput = outPipe
-        process.standardError = errPipe
-        do { try process.run() } catch { throw BridgeError("app_unavailable", "Shortcuts could not be started") }
-
-        var output = Data(), error = Data()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async { output = outPipe.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-        group.enter()
-        DispatchQueue.global().async { error = errPipe.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-
-        let deadline = Date().addingTimeInterval(timeout)
-        while process.isRunning && Date() < deadline { Thread.sleep(forTimeInterval: 0.05) }
-        if process.isRunning {
-            process.terminate()
-            Thread.sleep(forTimeInterval: 0.3)
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            throw BridgeError("timeout", "Shortcuts did not finish within \(Int(timeout)) seconds")
-        }
-        _ = group.wait(timeout: .now() + 2)
-        return CommandResult(status: process.terminationStatus, output: output, error: error)
     }
 }
 
@@ -455,28 +383,10 @@ enum WeatherShortcut {
     }
 
     static func output(_ action: String, _ name: String, _ aggrandizements: [[String: Any]] = []) -> [String: Any] {
-        var ref: [String: Any] = ["Type": "ActionOutput", "OutputUUID": action, "OutputName": name]
-        if !aggrandizements.isEmpty { ref["Aggrandizements"] = aggrandizements }
-        return ref
+        ShortcutWorkflow.output(action, name, aggrandizements)
     }
 
-    static func attachment(_ value: [String: Any]) -> [String: Any] {
-        ["Value": value, "WFSerializationType": "WFTextTokenAttachment"]
-    }
+    static func attachment(_ value: [String: Any]) -> [String: Any] { ShortcutWorkflow.attachment(value) }
 
-    /// A text field made of literal strings and variable references. Each variable
-    /// takes the place of one U+FFFC character, located by its UTF-16 offset.
-    static func tokens(_ parts: [Any]) -> [String: Any] {
-        var text = ""
-        var attachments: [String: Any] = [:]
-        for part in parts {
-            if let literal = part as? String {
-                text += literal
-            } else {
-                attachments["{\(text.utf16.count), 1}"] = part
-                text += "\u{FFFC}"
-            }
-        }
-        return ["Value": ["string": text, "attachmentsByRange": attachments], "WFSerializationType": "WFTextTokenString"]
-    }
+    static func tokens(_ parts: [Any]) -> [String: Any] { ShortcutWorkflow.tokens(parts) }
 }
