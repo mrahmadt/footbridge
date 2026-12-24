@@ -110,11 +110,11 @@ Message text is sent only when you turn on **Include message text** for a subscr
 
 If text is not readable when a message is first seen, Footbridge waits up to 30 seconds for it before delivering with `unavailable`. HTML mail is converted to plain text. Turning the option on or off affects deliveries that have not been sent yet.
 
-For WhatsApp, a photo, video or document delivers its caption, or empty text when it has none. A voice message delivers a placeholder that starts with 🎤, such as `🎤 [Voice message, 0:12, not transcribed]`, so a receiver can tell it from typed text. Footbridge doesn't transcribe voice messages yet.
+For WhatsApp, a photo, video or document delivers its caption, or empty text when it has none. A voice message's text starts with 🎤 so a receiver can tell it from typed text. On macOS 26 or later it's a transcript made on this Mac, such as `🎤 See you at eight`, in the language chosen in the WhatsApp row of **Settings › Integrations**. If WhatsApp hasn't downloaded the voice message yet, Footbridge waits up to 2 minutes for it before sending the delivery. Otherwise the text says why there's no transcript, such as `🎤 [Voice message, 0:12, not downloaded on this Mac]`. Transcripts can contain mistakes.
 
 ### Attachments
 
-Payloads never contain attachment contents or file paths. Mail attachments can be fetched with the `mail_get_attachment` tool by a client that has the Mail integration. For Messages, the Messages tools return attachment names, types and sizes, but not their contents. For WhatsApp, `data.kind` says what kind of message it was, and the WhatsApp tools return each file's type, size and whether it's downloaded on this Mac, but not its contents.
+Payloads never contain attachment contents or file paths. Mail attachments can be fetched with the `mail_get_attachment` tool by a client that has the Mail integration. For Messages, the Messages tools return attachment names, types and sizes, but not their contents. For WhatsApp, `data.kind` says what kind of message it was, and a client with the WhatsApp integration can fetch a photo with `whatsapp_get_attachment`.
 
 ## Delivery, retries and replay
 

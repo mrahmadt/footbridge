@@ -338,6 +338,18 @@ func TestControlRejectsMalformedAndUnknownRequests(t *testing.T) {
 	if _, failure := control.call("settings.update", map[string]any{"network": map[string]any{"enabled": true, "address": "0.0.0.0", "port": 40000, "allowlist": []string{"10.0.0.0/8"}}}); failure == nil {
 		t.Fatal("wildcard network address must be rejected")
 	}
+	if _, failure := control.call("settings.update", map[string]any{"interactive_ui_default": false, "whatsapp_voice_language": "Arabic"}); failure == nil || failure["code"] != "invalid" {
+		t.Fatalf("voice language: %v", failure)
+	}
+	if settings := control.mustCall("settings.get", nil); settings["interactive_ui_default"] != true {
+		t.Fatalf("a rejected update changed settings: %v", settings)
+	}
+	if settings := control.mustCall("settings.update", map[string]any{"whatsapp_voice_language": " ar-SA "}); settings["whatsapp_voice_language"] != "ar-SA" {
+		t.Fatalf("voice language not saved: %v", settings)
+	}
+	if settings := control.mustCall("settings.update", map[string]any{"whatsapp_voice_language": ""}); settings["whatsapp_voice_language"] != "" {
+		t.Fatalf("voice language not cleared: %v", settings)
+	}
 }
 
 func TestClientICloudDriveFoldersPersistAndRejectFiles(t *testing.T) {

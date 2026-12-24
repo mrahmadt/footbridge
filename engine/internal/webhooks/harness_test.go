@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mrahmadt/footbridge/engine/internal/identity"
+	"github.com/mrahmadt/footbridge/engine/internal/integrations"
 	"github.com/mrahmadt/footbridge/engine/internal/native"
 	"github.com/mrahmadt/footbridge/engine/internal/seal"
 )
@@ -74,7 +76,9 @@ type wireMessage struct {
 // wireWhatsApp is a WhatsApp row as whatsapp.since returns it.
 type wireWhatsApp struct {
 	whatsappItem
-	Text *string `json:"text"`
+	Text             *string `json:"text"`
+	TranscriptStatus string  `json:"transcript_status,omitempty"`
+	VoiceKey         string  `json:"voice_key,omitempty"`
 }
 
 // fakeSource answers the native bridge operations used by detection.
@@ -90,8 +94,11 @@ type fakeSource struct {
 	whatsapp   []wireWhatsApp
 	waChats    []map[string]any
 	waHidden   map[int64]bool
-	err        error
-	calls      map[string]int
+	// transcripts answers whatsapp.transcribe by message ID, after transcribeFailures failed calls.
+	transcripts        map[string]string
+	transcribeFailures int
+	err                error
+	calls              map[string]int
 }
 
 func (f *fakeSource) Call(_ context.Context, op string, params any, out any, _ ...native.Option) error {
@@ -142,6 +149,16 @@ func (f *fakeSource) Call(_ context.Context, op string, params any, out any, _ .
 		resp = map[string]any{"items": items, "max_rowid": top}
 	case "whatsapp.search_chats":
 		resp = map[string]any{"items": f.waChats, "has_more": false}
+	case "whatsapp.transcribe":
+		if f.transcribeFailures > 0 {
+			f.transcribeFailures--
+			return errors.New("bridge exited")
+		}
+		items := []map[string]any{}
+		for _, id := range p["message_ids"].([]string) {
+			items = append(items, map[string]any{"message_id": id, "transcript_status": "ok", "text": "🎤 " + f.transcripts[id]})
+		}
+		resp = map[string]any{"items": items}
 	case "mail.accounts":
 		if f.addressErr != nil {
 			return f.addressErr
@@ -279,7 +296,7 @@ func (h *harness) open(sealer *seal.Sealer) {
 	h.t.Helper()
 	svc, err := New(Options{
 		Dir: h.dir, Identity: h.auth, Sealer: sealer, Bridge: h.src, Now: h.clock.Now,
-		Resolver: h.dns, DisableProbe: true, DisableWatch: true,
+		Resolver: h.dns, DisableProbe: true, DisableWatch: true, WhatsAppVoice: integrations.NewWhatsAppVoice(h.src, nil),
 	})
 	if err != nil {
 		h.t.Fatal(err)

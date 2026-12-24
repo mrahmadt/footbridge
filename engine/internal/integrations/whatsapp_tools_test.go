@@ -74,7 +74,7 @@ func TestWhatsAppToolDescriptionsMarkTextAsUntrusted(t *testing.T) {
 			t.Errorf("%s must end with the untrusted-text warning", tool.Name)
 		}
 	}
-	if found != 4 {
+	if found != 5 {
 		t.Fatalf("found %d WhatsApp read tools", found)
 	}
 }

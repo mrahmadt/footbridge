@@ -86,16 +86,22 @@ func MessageBodyText(ctx context.Context, bridge native.Caller, rowID int64, gui
 
 // WhatsAppBodyText returns the text of one WhatsApp message identified by its
 // database row, chat and stanza ID. When the row no longer matches, or its
-// chat is now hidden, locked or removed, the body is BodyUnavailable. Voice
-// messages return their 🎤 placeholder; media without a caption is empty.
-func WhatsAppBodyText(ctx context.Context, bridge native.Caller, rowID int64, chatID, stanzaID string, maxChars int) (string, bool, BodyState, error) {
+// chat is now hidden, locked or removed, the body is BodyUnavailable. A voice
+// message is transcribed. While retry is set, a voice message WhatsApp hasn't
+// downloaded yet, or one the bridge failed to transcribe, is BodyPending; after
+// that its 🎤 text says why there's no transcript. Media without a caption is empty.
+func WhatsAppBodyText(ctx context.Context, bridge native.Caller, voice *WhatsAppVoice, rowID int64, chatID, stanzaID string, maxChars int, retry bool) (string, bool, BodyState, error) {
 	var out struct {
 		Items []struct {
-			RowID         int64   `json:"rowid"`
-			ChatID        string  `json:"chat_id"`
-			StanzaID      *string `json:"stanza_id"`
-			Text          *string `json:"text"`
-			TextTruncated bool    `json:"text_truncated"`
+			RowID            int64   `json:"rowid"`
+			MessageID        string  `json:"message_id"`
+			ChatID           string  `json:"chat_id"`
+			StanzaID         *string `json:"stanza_id"`
+			Kind             string  `json:"kind"`
+			Text             *string `json:"text"`
+			TextTruncated    bool    `json:"text_truncated"`
+			TranscriptStatus string  `json:"transcript_status"`
+			VoiceKey         string  `json:"voice_key"`
 		} `json:"items"`
 	}
 	params := map[string]any{"after_rowid": rowID - 1, "limit": 1, "max_text": maxChars}
@@ -113,9 +119,19 @@ func WhatsAppBodyText(ctx context.Context, bridge native.Caller, rowID int64, ch
 	if item.RowID != rowID || item.ChatID != chatID || stanza != stanzaID {
 		return "", false, BodyUnavailable, nil
 	}
+	if item.Kind == "voice" && item.TranscriptStatus == "not_downloaded" && retry {
+		return "", false, BodyPending, nil
+	}
 	text := ""
 	if item.Text != nil {
 		text = *item.Text
+	}
+	if item.VoiceKey != "" && voice != nil {
+		transcribed, err := voice.eventText(ctx, item.MessageID, item.VoiceKey, text)
+		if err != nil && retry {
+			return "", false, BodyPending, nil
+		}
+		text = transcribed
 	}
 	text, truncated := truncateRunes(text, maxChars)
 	return text, truncated || item.TextTruncated, BodyAvailable, nil

@@ -507,6 +507,8 @@ struct EngineSettings: Codable, Equatable {
     var network: NetworkSettings
     var remote: RemoteSettings
     var interactiveUiDefault: Bool
+    /// BCP 47 language for WhatsApp voice message transcripts; empty means the Mac's language.
+    var whatsappVoiceLanguage: String?
 }
 
 struct ToolInfo: Codable, Identifiable, Equatable {

@@ -62,6 +62,7 @@ type Daemon struct {
 	executor *tools.Executor
 	apps     *appAvailability
 	whatsapp *integrations.WhatsAppSend
+	voice    *integrations.WhatsAppVoice
 	mcp      *mcpserver.Server
 	failures *netpolicy.FailureLimiter
 	bridge   native.Caller
@@ -147,6 +148,7 @@ func Open(opts Options) (*Daemon, error) {
 	}
 	d.registry = tools.NewRegistry()
 	d.whatsapp = integrations.NewWhatsAppSend(d.bridge, opts.Now)
+	d.voice = integrations.NewWhatsAppVoice(d.bridge, func() string { return d.store.Settings().WhatsAppVoiceLanguage })
 	integrations.Register(d.registry, integrations.Deps{
 		Bridge:            d.bridge,
 		Now:               opts.Now,
@@ -157,6 +159,7 @@ func Open(opts Options) (*Daemon, error) {
 		ShareLinks:        d,
 		CurrentLocation:   d.currentLocation,
 		WhatsAppSend:      d.whatsapp,
+		WhatsAppVoice:     d.voice,
 	})
 	d.Handle(downloadRoute, http.HandlerFunc(d.serveDownload))
 	d.Handle(uploadRoute, http.HandlerFunc(d.serveUpload))
@@ -170,6 +173,9 @@ func Open(opts Options) (*Daemon, error) {
 	d.registerWhatsAppSendOps()
 	return d, nil
 }
+
+// WhatsAppVoice is the voice message transcriber shared by the tools and webhooks.
+func (d *Daemon) WhatsAppVoice() *integrations.WhatsAppVoice { return d.voice }
 
 // Bridge is the concurrency-limited native bridge shared by all subsystems.
 func (d *Daemon) Bridge() native.Caller { return d.bridge }

@@ -170,6 +170,9 @@ type Principal struct {
 
 type Settings struct {
 	InteractiveUIDefault bool `json:"interactive_ui_default"`
+	// WhatsAppVoiceLanguage is the BCP 47 language WhatsApp voice messages are
+	// transcribed in; empty means the Mac's language.
+	WhatsAppVoiceLanguage string `json:"whatsapp_voice_language,omitempty"`
 }
 
 type clientRecord struct {
@@ -650,6 +653,14 @@ func (s *Store) Settings() Settings {
 func (s *Store) SetInteractiveUIDefault(enabled bool) error {
 	return s.update(func(state *persistedState) error {
 		state.Settings.InteractiveUIDefault = enabled
+		return nil
+	})
+}
+
+// SetWhatsAppVoiceLanguage sets the default language for voice message transcripts.
+func (s *Store) SetWhatsAppVoiceLanguage(language string) error {
+	return s.update(func(state *persistedState) error {
+		state.Settings.WhatsAppVoiceLanguage = language
 		return nil
 	})
 }

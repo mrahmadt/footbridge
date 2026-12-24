@@ -87,6 +87,8 @@ private struct IntegrationRow: View {
             if integration == .whatsapp, available, enabled {
                 WhatsAppSendStatus(model: model)
                     .padding(.leading, 38)
+                WhatsAppVoiceSettings(model: model)
+                    .padding(.leading, 38)
             }
             if enabled, !missing.isEmpty {
                 HStack(spacing: 8) {

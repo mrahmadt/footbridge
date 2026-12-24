@@ -28,7 +28,7 @@ Each assistant you connect is a **client**. A client has its own key and can use
 
 ## What your assistant can do
 
-Footbridge has 12 integrations with 80 tools. Each name links to the full tool list.
+Footbridge has 12 integrations with 81 tools. Each name links to the full tool list.
 
 <table>
 <tr><th colspan="2" align="left">Integration</th><th align="left">What your assistant can do</th><th>Tools</th></tr>

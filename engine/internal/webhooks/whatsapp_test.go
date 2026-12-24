@@ -103,6 +103,73 @@ func TestWhatsAppMessagesAreDeliveredWithTheirText(t *testing.T) {
 	}
 }
 
+func TestWhatsAppVoiceBodyWaitsForTheDownloadThenTranscribes(t *testing.T) {
+	h := newHarness(t)
+	rcv := newReceiver(t)
+	sub, _ := h.subscribe(identity.WhatsApp, rcv.srv.URL, map[string]any{"include_body": true})
+	baselined(t, h, identity.WhatsApp)
+
+	h.clock.Advance(5 * time.Second)
+	waiting := waMessage(waDirect, "Sam Rivera", "VOICE1", h.clock.Now(), "voice", "🎤 [Voice message, 0:07, not downloaded on this Mac]")
+	waiting.TranscriptStatus = "not_downloaded"
+	never := waMessage(waGroup, "Family", "VOICE2", h.clock.Now(), "voice", "🎤 [Voice message, 0:09, not downloaded on this Mac]")
+	never.TranscriptStatus = "not_downloaded"
+	h.src.addWhatsApp(waiting)
+	h.src.addWhatsApp(never)
+	h.poll(identity.WhatsApp)
+	if got := h.deliveries(sub.ID); len(got) != 2 {
+		t.Fatalf("want 2 deliveries, got %d", len(got))
+	}
+	h.deliver()
+	if n := len(rcv.got()); n != 0 {
+		t.Fatalf("%d deliveries were sent before the voice messages downloaded", n)
+	}
+
+	// WhatsApp downloads the first one 30 seconds later.
+	h.clock.Advance(30 * time.Second)
+	h.src.mu.Lock()
+	for i := range h.src.whatsapp {
+		if h.src.whatsapp[i].RowID == waiting.RowID {
+			h.src.whatsapp[i].TranscriptStatus = "skipped"
+			h.src.whatsapp[i].VoiceKey = waiting.MessageID + ":2048"
+			h.src.whatsapp[i].Text = str("🎤 [Voice message, 0:07, not transcribed]")
+		}
+	}
+	h.src.transcripts = map[string]string{waiting.MessageID: "On my way"}
+	h.src.transcribeFailures = 1
+	h.src.mu.Unlock()
+	// The first transcription fails, so the delivery waits and tries again.
+	h.deliver()
+	if n := len(rcv.got()); n != 0 {
+		t.Fatalf("%d deliveries were sent after a failed transcription", n)
+	}
+	h.clock.Advance(bodyRetryDelay)
+	h.deliver()
+	byChat := payloads(t, rcv.got())
+	if len(byChat) != 1 || byChat[waDirect] == nil {
+		t.Fatalf("deliveries = %v", byChat)
+	}
+	data := byChat[waDirect]["data"].(map[string]any)
+	if body := data["body"].(map[string]any); body["text"] != "🎤 On my way" || data["body_state"] != "available" {
+		t.Fatalf("voice data = %v", data)
+	}
+
+	// The second is sent with its placeholder once the two-minute wait is over.
+	h.clock.Advance(voiceGrace)
+	h.deliver()
+	byChat = payloads(t, rcv.got())
+	data = byChat[waGroup]["data"].(map[string]any)
+	if body := data["body"].(map[string]any); body["text"] != "🎤 [Voice message, 0:09, not downloaded on this Mac]" {
+		t.Fatalf("undownloaded voice data = %v", data)
+	}
+	h.src.mu.Lock()
+	transcribed := h.src.calls["whatsapp.transcribe"]
+	h.src.mu.Unlock()
+	if n := transcribed; n != 2 {
+		t.Fatalf("transcribe calls = %d, want 2", n)
+	}
+}
+
 func TestWhatsAppBodyIsWithheldOnceTheChatIsHidden(t *testing.T) {
 	h := newHarness(t)
 	rcv := newReceiver(t)
