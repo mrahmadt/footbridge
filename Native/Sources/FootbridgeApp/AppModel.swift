@@ -24,7 +24,10 @@ final class AppModel: ObservableObject {
     private let keepAwake = KeepAwake()
 
     @Published private(set) var engineState: EngineState = .stopped
-    @Published private(set) var status: EngineStatus?
+    @Published private(set) var status: EngineStatus? {
+        didSet { permissions.checksWhatsAppData = status?.isEnabled(.whatsapp) ?? false }
+    }
+    @Published private(set) var whatsAppInstalled = WhatsAppOps.installation().installed
     @Published private(set) var clients: [ClientInfo] = []
     @Published private(set) var settings: EngineSettings?
     @Published private(set) var tools: [ToolInfo] = []
@@ -49,6 +52,7 @@ final class AppModel: ObservableObject {
     let engineExecutableURL: URL
     private var engine: EngineConnection?
     private var pollTimer: Timer?
+    private var activationObserver: NSObjectProtocol?
 
     init() {
         keepsMacAwake = UserDefaults.standard.object(forKey: Self.keepAwakeKey) as? Bool ?? true
@@ -82,6 +86,13 @@ final class AppModel: ObservableObject {
             engine?.start()
         }
         updateKeepAwake()
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshWhatsAppInstallation() }
+        }
         pollTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.engineState == .running else { return }
@@ -252,6 +263,20 @@ final class AppModel: ObservableObject {
         status?.isEnabled(integration) ?? false
     }
 
+    /// Whether the app an integration reads is on this Mac. Only WhatsApp depends on a third-party app.
+    func isAvailable(_ integration: Integration) -> Bool {
+        integration != .whatsapp || whatsAppInstalled
+    }
+
+    /// WhatsApp for Mac can be installed or removed at any time. If it is gone while
+    /// WhatsApp is on, the integration is turned off and stays off.
+    func refreshWhatsAppInstallation() {
+        whatsAppInstalled = WhatsAppOps.installation().installed
+        if !whatsAppInstalled, isIntegrationEnabled(.whatsapp), !isMutating {
+            setIntegration(.whatsapp, enabled: false)
+        }
+    }
+
     func setIntegration(_ integration: Integration, enabled: Bool) {
         struct Params: Encodable { var integration: String; var enabled: Bool }
         struct Reply: Decodable { var integrations: [String: Bool] }
@@ -259,6 +284,25 @@ final class AppModel: ObservableObject {
             let reply = try await engine.call("integrations.set", Params(integration: integration.rawValue, enabled: enabled), as: Reply.self)
             self.status?.integrations = reply.integrations
         }
+    }
+
+    // MARK: - WhatsApp sending
+
+    /// Asks the engine to check the WhatsApp send shortcut now instead of within the minute.
+    func refreshWhatsAppSendShortcut() async {
+        guard let engine, isRunning else { return }
+        struct Params: Encodable { var refresh = true }
+        _ = try? await engine.call("whatsapp.send_status", Params(), as: WhatsAppSendServiceStatus.self)
+        await refreshLive()
+    }
+
+    /// Sends the fixed test message to `phone`. It can take up to two minutes while Shortcuts asks for permission.
+    func sendWhatsAppTest(to phone: String) async throws -> WhatsAppSendResult {
+        guard let engine, isRunning else { throw EngineError.notRunning }
+        struct Params: Encodable { var phone: String }
+        let result = try await engine.call("whatsapp.send_test", Params(phone: phone), as: WhatsAppSendResult.self)
+        await refreshLive()
+        return result
     }
 
     // MARK: - Clients
@@ -553,6 +597,18 @@ final class AppModel: ObservableObject {
         clients.filter { $0.active && $0.isGranted(source.integration) }
     }
 
+    /// Sources new subscriptions can use: WhatsApp only while WhatsApp for Mac is installed.
+    var webhookCreatableSources: [WebhookSource] {
+        WebhookSource.allCases.filter { isAvailable($0.integration) }
+    }
+
+    /// Sources shown in Settings. A source whose app was removed stays visible while it has subscriptions.
+    var webhookSources: [WebhookSource] {
+        WebhookSource.allCases.filter { source in
+            isAvailable(source.integration) || webhooks.contains { $0.integration == source }
+        }
+    }
+
     func client(withID id: String) -> ClientInfo? {
         clients.first { $0.id == id }
     }
@@ -707,6 +763,12 @@ final class AppModel: ObservableObject {
     func setInteractiveDefault(_ enabled: Bool) {
         struct Params: Encodable { var interactiveUiDefault: Bool }
         updateSettings(Params(interactiveUiDefault: enabled))
+    }
+
+    /// Sets the language WhatsApp voice messages are transcribed in; empty means the Mac's language.
+    func setWhatsAppVoiceLanguage(_ language: String) {
+        struct Params: Encodable { var whatsappVoiceLanguage: String }
+        updateSettings(Params(whatsappVoiceLanguage: language))
     }
 
     func setLocalPort(_ port: Int) {

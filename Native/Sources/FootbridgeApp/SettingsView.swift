@@ -1,4 +1,5 @@
 import AppKit
+import FootbridgeNative
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
@@ -217,7 +218,7 @@ private struct PermissionsSettings: View {
             } header: {
                 Text("macOS permissions")
             } footer: {
-                Text("Each permission only lets Footbridge reach that data. Clients still need the integration switched on and an explicit per-client grant. Footbridge never writes to Apple app databases.")
+                Text("Each permission only lets Footbridge reach that data. Clients still need the integration switched on and an explicit per-client grant. Footbridge never writes to the Apple app or WhatsApp databases it reads.")
             }
 
             Section("Shortcuts") {
@@ -283,6 +284,14 @@ private struct PermissionRow: View {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Palette.grassGreen)
                 .accessibilityHidden(true)
+        } else if kind == .whatsappData, status == .unavailable(PermissionCenter.whatsAppNotInstalled) {
+            Button("Get WhatsApp") {
+                NSWorkspace.shared.open(WhatsAppOps.appStoreURL)
+            }
+        } else if kind == .whatsappData, case .unavailable = status {
+            Button("Check Again") {
+                permissions.request(kind)
+            }
         } else if permissions.canRequestInApp(kind) {
             Button("Request") {
                 permissions.request(kind)

@@ -55,15 +55,35 @@ final class PermissionCenterTests: XCTestCase {
         XCTAssertEqual(PermissionCenter.currentStatus(for: .messagesFolder, home: home), .granted)
     }
 
-    func testOnlyActiveWebhookSourcesNeedFolderAccess() {
+    func testWhatsAppDataStatus() throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let database = home.appendingPathComponent("Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite")
+        addTeardownBlock { try? files.removeItem(at: home) }
+
+        XCTAssertEqual(PermissionCenter.whatsAppDataStatus(home: home, installed: false), .unavailable("WhatsApp for Mac isn't installed"))
+        XCTAssertEqual(PermissionCenter.whatsAppDataStatus(home: home, installed: true), .unavailable("Open WhatsApp for Mac and sign in"))
+
+        try files.createDirectory(at: database.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: database)
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: database.path)
+        XCTAssertEqual(PermissionCenter.whatsAppDataStatus(home: home, installed: true), .notGrantedInSettings)
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: database.path)
+        XCTAssertEqual(PermissionCenter.whatsAppDataStatus(home: home, installed: true), .granted)
+    }
+
+    func testOnlyActiveWebhookSourcesNeedAccess() {
         let idle = WebhookSourceStatus(active: false, baselined: false, captured: 0, skipped: [:], gaps: [])
         var status = WebhookServiceStatus(locked: false, subscriptions: 1, pending: 0, inFlight: 0, failed: 0,
-                                          backpressure: false, sources: ["mail": idle, "messages": idle])
+                                          backpressure: false, sources: ["mail": idle, "messages": idle, "whatsapp": idle])
         status.sources["mail"]?.active = true
-        let permissions: [PermissionKind: PermissionStatus] = [.mailFolder: .granted, .messagesFolder: .notGrantedInSettings]
-        XCTAssertTrue(status.missingFolders(permissions).isEmpty)
+        let permissions: [PermissionKind: PermissionStatus] = [.mailFolder: .granted, .messagesFolder: .notGrantedInSettings,
+                                                               .whatsappData: .notGrantedInSettings]
+        XCTAssertTrue(status.missingAccess(permissions).isEmpty)
         status.sources["messages"]?.active = true
-        XCTAssertEqual(status.missingFolders(permissions), [.messages])
+        status.sources["whatsapp"]?.active = true
+        XCTAssertEqual(status.missingAccess(permissions), [.messages, .whatsapp])
     }
 
     @MainActor

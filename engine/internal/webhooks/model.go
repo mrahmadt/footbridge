@@ -1,5 +1,5 @@
-// Package webhooks detects newly received Mail and Messages messages and
-// delivers them as signed JSON POST requests to owner-configured endpoints.
+// Package webhooks detects newly received Mail, Messages and WhatsApp
+// messages and delivers them as signed JSON POST requests to owner-configured endpoints.
 //
 // Events are captured durably before the source checkpoint advances, queued
 // per subscription, and delivered at least once with bounded retries. Every
@@ -25,6 +25,7 @@ const SchemaVersion = "1.0"
 const (
 	TypeMailReceived     = "mail.message.received"
 	TypeMessagesReceived = "messages.message.received"
+	TypeWhatsAppReceived = "whatsapp.message.received"
 	TypeTest             = "webhook.test"
 )
 
@@ -93,10 +94,12 @@ type eventDetail struct {
 	Mailbox    string          `json:"mailbox,omitempty"`
 	ChatID     string          `json:"chat_id,omitempty"`
 	Data       json.RawMessage `json:"data"`
-	// MailRowID or MessageRowID/MessageGUID locate the body at delivery.
+	// MailRowID, MessageRowID with MessageGUID (Messages), or MessageRowID
+	// with StanzaID (WhatsApp) locate the body at delivery.
 	MailRowID    int64  `json:"mail_rowid,omitempty"`
 	MessageRowID int64  `json:"message_rowid,omitempty"`
 	MessageGUID  string `json:"message_guid,omitempty"`
+	StanzaID     string `json:"stanza_id,omitempty"`
 	BodyKnown    bool   `json:"body_known,omitempty"`
 }
 

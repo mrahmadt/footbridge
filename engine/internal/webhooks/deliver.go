@@ -34,9 +34,11 @@ const (
 	// headers) appear before the event is sent without one.
 	bodyGrace      = 30 * time.Second
 	bodyRetryDelay = 5 * time.Second
-	lockedDelay    = 30 * time.Second
-	maxResponse    = 64 << 10
-	userAgent      = "Footbridge-Webhooks/1"
+	// voiceGrace lets WhatsApp download a voice message so the event can carry its transcript.
+	voiceGrace  = 2 * time.Minute
+	lockedDelay = 30 * time.Second
+	maxResponse = 64 << 10
+	userAgent   = "Footbridge-Webhooks/1"
 )
 
 // Cancellation and failure reasons.
@@ -317,7 +319,12 @@ func (s *Service) buildPayload(ctx context.Context, d *Delivery, sub Subscriptio
 	if !sub.IncludeBody {
 		return payload, true
 	}
-	bodyCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	// A WhatsApp body can need a row read (up to 30 s) and then a transcription (up to 55 s).
+	bodyTimeout, grace := 60*time.Second, bodyGrace
+	if e.Integration == identity.WhatsApp {
+		bodyTimeout, grace = 90*time.Second, voiceGrace
+	}
+	bodyCtx, cancel := context.WithTimeout(ctx, bodyTimeout)
 	defer cancel()
 	var (
 		text      string
@@ -329,6 +336,9 @@ func (s *Service) buildPayload(ctx context.Context, d *Delivery, sub Subscriptio
 		text, truncated, state, err = integrations.MailBodyText(bodyCtx, s.bridge, detail.MailRowID, maxBodyChars)
 	case identity.Messages:
 		text, truncated, state, err = integrations.MessageBodyText(bodyCtx, s.bridge, detail.MessageRowID, detail.MessageGUID, maxBodyChars)
+	case identity.WhatsApp:
+		text, truncated, state, err = integrations.WhatsAppBodyText(bodyCtx, s.bridge, s.voice, detail.MessageRowID, detail.ChatID, detail.StanzaID,
+			maxBodyChars, now.Sub(e.ObservedAt) < grace)
 	}
 	if ctx.Err() != nil {
 		return Payload{}, false
@@ -336,7 +346,7 @@ func (s *Service) buildPayload(ctx context.Context, d *Delivery, sub Subscriptio
 	if err != nil {
 		state = integrations.BodyUnavailable
 	}
-	if state == integrations.BodyPending && now.Sub(e.ObservedAt) < bodyGrace {
+	if state == integrations.BodyPending && now.Sub(e.ObservedAt) < grace {
 		s.postpone(d.ID, bodyRetryDelay, "")
 		return Payload{}, false
 	}

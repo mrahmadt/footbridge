@@ -26,6 +26,7 @@ var pages = []page{
 	{"ui://footbridge/calendar.html", "calendar.js", "Calendar", "Events from Calendar grouped by day, with Open in Calendar.", identity.Calendar},
 	{"ui://footbridge/notes.html", "notes.js", "Notes", "Notes search results and note contents, with Open in Notes.", identity.Notes},
 	{"ui://footbridge/reminders.html", "reminders.js", "Reminders", "Reminders grouped by list, with completion toggles and Open in Reminders.", identity.Reminders},
+	{"ui://footbridge/whatsapp.html", "whatsapp.js", "WhatsApp", "WhatsApp chats and conversations, with photos, voice message transcripts and replies.", identity.WhatsApp},
 }
 
 // Catalog resolves bundled views by resource URI.

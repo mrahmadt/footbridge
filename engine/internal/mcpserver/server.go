@@ -126,7 +126,7 @@ func (s *Server) ForPrincipal(principal identity.Principal) *mcp.Server {
 	}
 
 	uiResources := map[string]bool{}
-	for _, tool := range s.Executor.Registry.Visible(allowed, client) {
+	for _, tool := range s.Executor.Visible(allowed, client) {
 		definition := mcpTool(tool)
 		if interactive && tool.UIResource != "" {
 			if _, ok := s.UI.Lookup(tool.UIResource); ok {
@@ -355,7 +355,7 @@ func (s *Server) addLowContextTools(server *mcp.Server) {
 		}
 		query := strings.Fields(strings.ToLower(input.Query))
 		found := []discoveredTool{}
-		for _, tool := range s.Executor.Registry.Visible(allowed, client) {
+		for _, tool := range s.Executor.Visible(allowed, client) {
 			if input.Integration != "" && string(tool.Integration) != strings.ToLower(input.Integration) {
 				continue
 			}

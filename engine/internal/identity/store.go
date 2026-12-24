@@ -27,6 +27,7 @@ const (
 	Notes       Integration = "notes"
 	Mail        Integration = "mail"
 	Messages    Integration = "messages"
+	WhatsApp    Integration = "whatsapp"
 	Shortcuts   Integration = "shortcuts"
 	ICloudDrive Integration = "icloud_drive"
 	Maps        Integration = "maps"
@@ -35,7 +36,7 @@ const (
 )
 
 // AllIntegrations lists every integration in display order.
-var AllIntegrations = []Integration{Messages, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location, Weather}
+var AllIntegrations = []Integration{Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, Shortcuts, ICloudDrive, Maps, Location, Weather}
 
 type AccessLevel string
 
@@ -47,7 +48,7 @@ const (
 
 func (i Integration) SupportsAccessLevels() bool {
 	switch i {
-	case Messages, Mail, Calendar, Reminders, Notes, Contacts, ICloudDrive:
+	case Messages, WhatsApp, Mail, Calendar, Reminders, Notes, Contacts, ICloudDrive:
 		return true
 	default:
 		return false
@@ -169,6 +170,9 @@ type Principal struct {
 
 type Settings struct {
 	InteractiveUIDefault bool `json:"interactive_ui_default"`
+	// WhatsAppVoiceLanguage is the BCP 47 language WhatsApp voice messages are
+	// transcribed in; empty means the Mac's language.
+	WhatsAppVoiceLanguage string `json:"whatsapp_voice_language,omitempty"`
 }
 
 type clientRecord struct {
@@ -649,6 +653,14 @@ func (s *Store) Settings() Settings {
 func (s *Store) SetInteractiveUIDefault(enabled bool) error {
 	return s.update(func(state *persistedState) error {
 		state.Settings.InteractiveUIDefault = enabled
+		return nil
+	})
+}
+
+// SetWhatsAppVoiceLanguage sets the default language for voice message transcripts.
+func (s *Store) SetWhatsAppVoiceLanguage(language string) error {
+	return s.update(func(state *persistedState) error {
+		state.Settings.WhatsAppVoiceLanguage = language
 		return nil
 	})
 }

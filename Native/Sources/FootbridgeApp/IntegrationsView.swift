@@ -1,4 +1,5 @@
 import AppKit
+import FootbridgeNative
 import SwiftUI
 
 struct IntegrationsSettings: View {
@@ -31,6 +32,7 @@ private struct IntegrationRow: View {
 
     var body: some View {
         let enabled = model.isIntegrationEnabled(integration)
+        let available = model.isAvailable(integration)
         let missing = integration.permissions.filter { !permissions.status(for: $0).isGranted }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -57,7 +59,19 @@ private struct IntegrationRow: View {
                 ))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .disabled(model.isMutating)
+                .disabled(model.isMutating || (!available && !enabled))
+            }
+            if !available {
+                HStack(spacing: 8) {
+                    Label("WhatsApp for Mac isn't installed", systemImage: "exclamationmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(Palette.chromeYellow)
+                    Button("Get WhatsApp") {
+                        NSWorkspace.shared.open(WhatsAppOps.appStoreURL)
+                    }
+                    .buttonStyle(.link)
+                }
+                .padding(.leading, 38)
             }
             if let note = integration.note {
                 Label(note, systemImage: integration == .shortcuts ? "exclamationmark.triangle" : "info.circle")
@@ -68,6 +82,12 @@ private struct IntegrationRow: View {
             }
             if integration == .weather {
                 WeatherShortcutStatus()
+                    .padding(.leading, 38)
+            }
+            if integration == .whatsapp, available, enabled {
+                WhatsAppSendStatus(model: model)
+                    .padding(.leading, 38)
+                WhatsAppVoiceSettings(model: model)
                     .padding(.leading, 38)
             }
             if enabled, !missing.isEmpty {

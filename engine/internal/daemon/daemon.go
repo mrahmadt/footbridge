@@ -60,6 +60,9 @@ type Daemon struct {
 	activity *activity
 	registry *tools.Registry
 	executor *tools.Executor
+	apps     *appAvailability
+	whatsapp *integrations.WhatsAppSend
+	voice    *integrations.WhatsAppVoice
 	mcp      *mcpserver.Server
 	failures *netpolicy.FailureLimiter
 	bridge   native.Caller
@@ -144,6 +147,8 @@ func Open(opts Options) (*Daemon, error) {
 		return fail(err)
 	}
 	d.registry = tools.NewRegistry()
+	d.whatsapp = integrations.NewWhatsAppSend(d.bridge, opts.Now)
+	d.voice = integrations.NewWhatsAppVoice(d.bridge, func() string { return d.store.Settings().WhatsAppVoiceLanguage })
 	integrations.Register(d.registry, integrations.Deps{
 		Bridge:            d.bridge,
 		Now:               opts.Now,
@@ -153,17 +158,24 @@ func Open(opts Options) (*Daemon, error) {
 		UploadLinks:       d,
 		ShareLinks:        d,
 		CurrentLocation:   d.currentLocation,
+		WhatsAppSend:      d.whatsapp,
+		WhatsAppVoice:     d.voice,
 	})
 	d.Handle(downloadRoute, http.HandlerFunc(d.serveDownload))
 	d.Handle(uploadRoute, http.HandlerFunc(d.serveUpload))
 	d.Handle(shareRoute, http.HandlerFunc(d.serveShare))
-	d.executor = &tools.Executor{Registry: d.registry, Store: d.store, Observe: d.activity.record}
+	d.apps = &appAvailability{d: d}
+	d.executor = &tools.Executor{Registry: d.registry, Store: d.store, Observe: d.activity.record, Available: d.apps.available}
 	d.mcp = &mcpserver.Server{Store: d.store, Executor: d.executor, Touch: d.activity.touch}
 	d.failures = netpolicy.NewFailureLimiter(time.Minute, 10, 200, 5*time.Minute)
 	d.registerCoreOps()
 	d.RegisterOp(locationResultOp, d.locationResult)
+	d.registerWhatsAppSendOps()
 	return d, nil
 }
+
+// WhatsAppVoice is the voice message transcriber shared by the tools and webhooks.
+func (d *Daemon) WhatsAppVoice() *integrations.WhatsAppVoice { return d.voice }
 
 // Bridge is the concurrency-limited native bridge shared by all subsystems.
 func (d *Daemon) Bridge() native.Caller { return d.bridge }
@@ -253,6 +265,7 @@ func (d *Daemon) Start(ctx context.Context) error {
 		}
 	}
 	go d.housekeeping()
+	go d.apps.checkAtLaunch()
 	return d.writeRuntime()
 }
 

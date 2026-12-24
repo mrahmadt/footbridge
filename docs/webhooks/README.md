@@ -1,6 +1,6 @@
-# Mail and Messages webhooks
+# Mail, Messages and WhatsApp webhooks
 
-Footbridge can notify your own HTTPS service when new mail or a new SMS/iMessage arrives on this Mac. Each subscription belongs to one client, covers one integration, and delivers JSON to one destination you approve.
+Footbridge can notify your own HTTPS service when new mail, a new SMS or iMessage, or a new WhatsApp message arrives on this Mac. Each subscription belongs to one client, covers one integration, and delivers JSON to one destination you approve.
 
 Webhooks are optional and off until you create a subscription in **Settings → Webhooks**.
 
@@ -25,7 +25,7 @@ Every delivery is an HTTP `POST` with a JSON body that matches [`schema/event-v1
 | `webhook-timestamp` | Unix time in seconds when this attempt was signed. |
 | `webhook-signature` | One or more space-separated `v1,<base64>` signatures. |
 | `Footbridge-Event-ID` | The event's stable ID, the same as `event_id` in the body. |
-| `Footbridge-Event-Type` | `mail.message.received`, `messages.message.received` or `webhook.test`. |
+| `Footbridge-Event-Type` | `mail.message.received`, `messages.message.received`, `whatsapp.message.received` or `webhook.test`. |
 | `Footbridge-Attempt` | Attempt number for this delivery, starting at 1. |
 | `Footbridge-Replay-Of` | Present only on a manual replay: the original delivery ID. |
 
@@ -35,7 +35,7 @@ The response body is ignored, and only the first 64 KiB is read. Respond with an
 
 `event_id` identifies the message, not the delivery attempt. It stays the same across retries and manual replays and is never reused for a different message. **Delivery is at-least-once:** a receiver can see the same event more than once, for example when it processed a request but the response was lost. Deduplicate on `event_id`.
 
-`occurred_at` is the time recorded by Mail or Messages, or `null` when the source does not provide one. `observed_at` is when Footbridge first saw the message on this Mac. The difference includes the time Apple's services took to sync the message to the Mac, which Footbridge does not control.
+`occurred_at` is the time recorded by Mail, Messages or WhatsApp, or `null` when the source does not provide one. `observed_at` is when Footbridge first saw the message on this Mac. The difference includes the time Apple's or WhatsApp's services took to sync the message to the Mac, which Footbridge does not control.
 
 ### Versioning
 
@@ -76,20 +76,23 @@ Secrets are encrypted at rest with a key held in the macOS Keychain and never ap
 
 Subscriptions are **metadata-only by default**. Metadata is personal data too: decide whether your destination should receive it before you subscribe.
 
-| Field | Mail | Messages |
-|---|---|---|
-| `source.integration` | `mail` | `messages` |
-| `source.account_id` | Mail account identifier, or `null` when unavailable | `null` |
-| `source.instance_id` | Random ID for this Footbridge installation | Same |
-| `data.message_id` | Local message ID accepted by `mail_get_messages`, `mail_get_thread` and `mail_get_attachment` | Local message ID |
-| `data.mailbox` | Mailbox path, such as `INBOX` | — |
-| `data.subject` | **Subject line** | — |
-| `data.from`, `data.to`, `data.cc` | **Names and email addresses** | — |
-| `data.chat_id`, `data.reply_to_message_id` | — | **Conversation identifier** and the ID of the message being replied to, when available |
-| `data.sender` | — | **Handle (phone number or email)** and, only if available and the receiving client still has Contacts access, the contact name. Otherwise `name` is `null`. This is checked again for retries and replay. |
-| `data.service` | — | `imessage`, `sms`, `rcs` or `null` |
-| `data.attachment_count` | Count, or `null` when Mail has not indexed attachments yet | Count |
-| `data.body_state`, `data.body` | See below | See below |
+| Field | Mail | Messages | WhatsApp |
+|---|---|---|---|
+| `source.integration` | `mail` | `messages` | `whatsapp` |
+| `source.account_id` | Mail account identifier, or `null` when unavailable | `null` | `null` |
+| `source.instance_id` | Random ID for this Footbridge installation | Same | Same |
+| `data.message_id` | Local message ID accepted by `mail_get_messages`, `mail_get_thread` and `mail_get_attachment` | Local message ID | Message ID, the same one `whatsapp_get_chat` and `whatsapp_get_unread` return |
+| `data.mailbox` | Mailbox path, such as `INBOX` | — | — |
+| `data.subject` | **Subject line** | — | — |
+| `data.from`, `data.to`, `data.cc` | **Names and email addresses** | — | — |
+| `data.chat_id` | — | **Conversation identifier** | **Chat identifier** accepted by `whatsapp_get_chat` |
+| `data.reply_to_message_id` | — | The ID of the message being replied to, when available | — |
+| `data.chat_name`, `data.is_group` | — | — | **Contact or group name** as WhatsApp stores it, and whether the chat is a group |
+| `data.sender` | — | **Handle (phone number or email)** and, only if available and the receiving client still has Contacts access, the contact name. Otherwise `name` is `null`. This is checked again for retries and replay. | **Name and phone number** as WhatsApp stores them; either can be `null`. Names come from WhatsApp, not from Contacts, so they don't depend on a Contacts grant. |
+| `data.service` | — | `imessage`, `sms`, `rcs` or `null` | — |
+| `data.kind` | — | — | `text`, `image`, `video`, `voice`, `audio`, `document`, `sticker`, `contact`, `location`, `link` or `other`. Treat values you don't recognise as `other`. |
+| `data.attachment_count` | Count, or `null` when Mail has not indexed attachments yet | Count | — |
+| `data.body_state`, `data.body` | See below | See below | See below |
 
 The fields in bold identify people or reveal what a conversation is about. Treat the whole payload as sensitive.
 
@@ -103,17 +106,19 @@ Message text is sent only when you turn on **Include message text** for a subscr
 |---|---|
 | `not_requested` | The subscription is metadata-only. |
 | `available` | `body.text` holds plain text, at most 64,000 characters. `body.truncated` is `true` when the message was longer. |
-| `unavailable` | The subscription asked for text, but none could be read. This happens when Mail has not downloaded the message, the text is stored in a format Footbridge does not read, or the message has only attachments. |
+| `unavailable` | The subscription asked for text, but none could be read. This happens when Mail has not downloaded the message, the text is stored in a format Footbridge does not read, the message has only attachments, or a WhatsApp chat was hidden or locked before the delivery was sent. |
 
 If text is not readable when a message is first seen, Footbridge waits up to 30 seconds for it before delivering with `unavailable`. HTML mail is converted to plain text. Turning the option on or off affects deliveries that have not been sent yet.
 
+For WhatsApp, a photo, video or document delivers its caption, or empty text when it has none. A voice message's text starts with 🎤 so a receiver can tell it from typed text. On macOS 26 or later it's a transcript made on this Mac, such as `🎤 See you at eight`, in the language chosen in the WhatsApp row of **Settings › Integrations**. If WhatsApp hasn't downloaded the voice message yet, Footbridge waits up to 2 minutes for it before sending the delivery. Otherwise the text says why there's no transcript, such as `🎤 [Voice message, 0:12, not downloaded on this Mac]`. Transcripts can contain mistakes.
+
 ### Attachments
 
-Payloads never contain attachment contents or file paths. Mail attachments can be fetched with the `mail_get_attachment` tool by a client that has the Mail integration. For Messages, the Messages tools return attachment names, types and sizes, but not their contents.
+Payloads never contain attachment contents or file paths. Mail attachments can be fetched with the `mail_get_attachment` tool by a client that has the Mail integration. For Messages, the Messages tools return attachment names, types and sizes, but not their contents. For WhatsApp, `data.kind` says what kind of message it was, and a client with the WhatsApp integration can fetch a photo with `whatsapp_get_attachment`.
 
 ## Delivery, retries and replay
 
-Footbridge stores each new event and its queued deliveries in a local database, in the same transaction that advances its read position in Mail or Messages. A crash or restart resumes from the last committed position, so an event that was seen is either delivered, retried, or visibly marked failed or cancelled.
+Footbridge stores each new event and its queued deliveries in a local database, in the same transaction that advances its read position in Mail, Messages or WhatsApp. A crash or restart resumes from the last committed position, so an event that was seen is either delivered, retried, or visibly marked failed or cancelled.
 
 | Response | Result |
 |---|---|
@@ -133,13 +138,13 @@ A delivery is in one of these states:
 | `failed` | `rejected_by_receiver`, `redirect_rejected`, `retry_window_exhausted`, `event_expired`, `destination_invalid`, `configuration_unreadable` |
 | `cancelled` | `subscription_deleted`, `subscription_disabled`, `client_revoked`, `client_removed`, `integration_disabled`, `filter_changed` |
 
-**Settings → Webhooks → Deliveries** lists recent deliveries, including failed ones. **Replay** sends a failed or delivered event again with a new `webhook-id`, the same `event_id`, and a `Footbridge-Replay-Of` header. **Send test** delivers a `webhook.test` event without touching Mail or Messages.
+**Settings → Webhooks → Deliveries** lists recent deliveries, including failed ones. **Replay** sends a failed or delivered event again with a new `webhook-id`, the same `event_id`, and a `Footbridge-Replay-Of` header. **Send test** delivers a `webhook.test` event without reading Mail, Messages or WhatsApp.
 
 Events and delivery records are kept for 14 days, then deleted. An event still pending delivery is not deleted early. Message bodies are read from the source when a delivery is attempted; they are not stored in Footbridge's queue.
 
 ## How new messages are detected
 
-Apple does not provide a public API that announces new mail or messages to other apps. Footbridge reads the Mail and Messages databases **read-only** and checks them for new rows:
+Apple does not provide a public API that announces new mail or messages to other apps, and WhatsApp for Mac offers none either. Footbridge reads the Mail, Messages and WhatsApp databases **read-only** and checks them for new rows:
 
 - Filesystem notifications trigger incremental database reads. Notifications are combined in fixed 250 ms windows, so a burst of writes does not start a read for every write and continuous activity does not keep postponing detection.
 - Footbridge watches the database directories, including the SQLite write-ahead logs (`-wal`). It repairs monitoring after a database or directory is replaced and discovers new Mail version directories. Shared-memory-only (`-shm`) notifications and unrelated files do not trigger reads.
@@ -149,25 +154,34 @@ Apple does not provide a public API that announces new mail or messages to other
 - Monitoring is active only for enabled, authorized subscriptions while the encryption key is unlocked. Revoking access or removing the last subscription stops it.
 - Detection runs only while you are logged in and Footbridge is open. While the Mac is asleep, nothing is detected or delivered; missed messages are caught up after it wakes. By default, Footbridge prevents idle sleep on a plugged-in Mac while the service runs. You can turn this off in **Settings › Server**.
 
-Each active source needs its own folder: `~/Library/Mail` for Mail or `~/Library/Messages` for Messages. On macOS 27.3 or later, you can allow just that folder. Earlier versions require **Full Disk Access**. Without access, that source's subscriptions stay idle and Settings shows why.
+Each active source needs its own folder: `~/Library/Mail` for Mail or `~/Library/Messages` for Messages. On macOS 27.3 or later, you can allow just that folder. Earlier versions require **Full Disk Access**. WhatsApp's data is in its app group container (`~/Library/Group Containers/group.net.whatsapp.WhatsApp.shared`): allow Footbridge when macOS asks whether it may access data from other apps, or turn on **Full Disk Access**. Without access, that source's subscriptions stay idle and Settings shows why.
 
 What counts as a newly received message:
 
 - **Not messages you send.** Messages marked as sent by you, and Mail from your own account addresses, are skipped. If Mail can't provide account addresses, Mail detection pauses without advancing the checkpoint. Settings shows why, and detection retries automatically.
+- **Not what the WhatsApp tools leave out.** Messages in hidden, locked or removed WhatsApp chats, broadcast lists, status updates and channels, WhatsApp system notices such as "joined the group", and message types with neither text nor a file are not sent. These are the same messages `whatsapp_get_unread` leaves out.
 - **Not drafts or housekeeping mailboxes.** Mail in mailboxes named Sent, Sent Messages, Sent Items, Sent Mail, Drafts, Draft, Outbox, Trash, Deleted Messages, Deleted Items, Bin, Junk, Junk E-mail, Junk Email or Spam is skipped.
-- **Not history.** Creating the first subscription records the current position; existing mail and messages are not sent. Messages dated more than 6 hours before the newest message already seen, such as a new account syncing its history or an imported mailbox, are skipped as historical. Footbridge does not offer a backfill of older messages in this version.
+- **Not history.** Creating the first subscription records the current position; existing mail and messages are not sent. Messages dated more than 6 hours before the newest message already seen, such as a new account syncing its history, WhatsApp for Mac syncing chat history after you link it, or an imported mailbox, are skipped as historical. Footbridge does not offer a backfill of older messages in this version.
 - **Not deleted messages.** A message deleted before it could be delivered is skipped.
-- **Each message once.** A message seen again, for example after it moves mailbox, keeps its original `event_id` and is not announced twice.
+- **Each message once.** A message seen again, for example after it moves mailbox, keeps its original `event_id` and is not announced twice. WhatsApp messages are recognised by their chat and WhatsApp's own message ID, not by database row.
 
-After a restart or wake, messages that arrived while Footbridge was not running are delivered if they arrived within the last 7 days. If a longer gap occurs, or Mail rebuilds its database, Footbridge starts again from the current position and shows the gap (`catch_up_window_exceeded` or `source_reset`) in Settings instead of skipping it silently.
+After a restart or wake, messages that arrived while Footbridge was not running are delivered if they arrived within the last 7 days. If a longer gap occurs, or a source rebuilds its database, Footbridge starts again from the current position and shows the gap (`catch_up_window_exceeded` or `source_reset`) in Settings instead of skipping it silently.
 
 ### Messages prerequisites
 
 Messages on this Mac must be signed in to your Apple Account. For SMS and RCS from non-Apple phones, turn on **Text Message Forwarding** for this Mac on your iPhone (Settings → Apps → Messages → Text Message Forwarding). The Mac does not receive carrier SMS on its own; a text appears only after your iPhone forwards it. See [Apple's instructions](https://support.apple.com/en-us/102545).
 
+### WhatsApp prerequisites
+
+[WhatsApp for Mac](https://apps.apple.com/app/id310633997) must be installed, linked to your phone, and turned on in **Settings › Integrations**, and the subscribing client needs the WhatsApp grant. Footbridge sees a message only after WhatsApp for Mac has stored it on this Mac. If WhatsApp for Mac isn't running, messages are delivered after you open it and it syncs them, if they're within the 7-day catch-up window.
+
+If WhatsApp for Mac isn't installed, WhatsApp isn't offered in **Settings › Webhooks**. If you remove it, Footbridge turns the WhatsApp integration off and queued WhatsApp deliveries are cancelled with `integration_disabled`.
+
+WhatsApp doesn't document how it stores data, so a WhatsApp update can change it. If that happens, **Settings › Webhooks** shows that this version of WhatsApp isn't supported and nothing is detected until Footbridge is updated. Footbridge never guesses at a changed format.
+
 ### Latency
 
-Latency is measured from when a message is present in the local Mail or Messages database to when the receiver gets the first attempt. It excludes the time Apple's services take to reach this Mac.
+Latency is measured from when a message is present in the local Mail, Messages or WhatsApp database to when the receiver gets the first attempt. It excludes the time Apple's services take to reach this Mac.
 
 Targets on an awake Mac with a responsive receiver: p50 under 10 seconds and p95 under 30 seconds. The **loopback pipeline comparison** below ran on an Apple M5 with macOS 26.5.2, using two subscriptions, a persistent queue and a receiver that verified every signature. Each mode made 50 Mail and 50 Messages records available through a simulated native source, one pair every 400 ms. All 100 metadata-only events arrived in each mode.
 
@@ -201,7 +215,7 @@ Webhook URLs are checked when you save them and again before every connection:
 
 A subscription belongs to one client and only works while that client is allowed to use the integration:
 
-- Creating a subscription requires the client to have the Mail or Messages grant.
+- Creating a subscription requires the client to have the Mail, Messages or WhatsApp grant.
 - Every delivery rechecks the client, its grant and the integration's global switch. If any is off, queued deliveries are cancelled.
 - Revoking or deleting a client cancels its queued and in-progress deliveries. Deleting a client also deletes its subscriptions.
 - Changing a subscription's filter cancels queued deliveries that no longer match.
@@ -211,7 +225,7 @@ A request that has already reached the receiver cannot be recalled.
 Filters narrow a subscription:
 
 - Mail: `account_ids` and `mailboxes` (mailbox names are matched without regard to case).
-- Messages: `chat_ids`.
+- Messages and WhatsApp: `chat_ids`. For WhatsApp, use the `chat_id` values `whatsapp_search_chats` returns.
 
 Empty filters match everything the subscription's integration receives. Each list holds up to 50 entries.
 

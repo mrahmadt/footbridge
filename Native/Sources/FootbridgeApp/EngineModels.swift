@@ -2,6 +2,7 @@ import Foundation
 
 enum Integration: String, CaseIterable, Identifiable, Codable {
     case messages
+    case whatsapp
     case mail
     case calendar
     case reminders
@@ -17,7 +18,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
 
     var supportsAccessLevels: Bool {
         switch self {
-        case .messages, .mail, .calendar, .reminders, .notes, .contacts, .icloud_drive: true
+        case .messages, .whatsapp, .mail, .calendar, .reminders, .notes, .contacts, .icloud_drive: true
         default: false
         }
     }
@@ -25,6 +26,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     var title: String {
         switch self {
         case .messages: "Messages"
+        case .whatsapp: "WhatsApp"
         case .mail: "Mail"
         case .calendar: "Calendar"
         case .reminders: "Reminders"
@@ -41,6 +43,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     var symbol: String {
         switch self {
         case .messages: "message"
+        case .whatsapp: "bubble.left.and.text.bubble.right"
         case .mail: "envelope"
         case .calendar: "calendar"
         case .reminders: "checklist"
@@ -58,6 +61,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .messages:
             "Search chats and messages, read conversations, and send iMessage or SMS."
+        case .whatsapp:
+            "Find chats, read conversations and unread messages, search messages, and send text messages in WhatsApp for Mac."
         case .mail:
             "Search and read mail, compose drafts, send, reply, forward, move, and open messages."
         case .calendar:
@@ -85,6 +90,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
     var permissions: [PermissionKind] {
         switch self {
         case .messages: [.messagesFolder, .messagesAutomation]
+        case .whatsapp: [.whatsappData]
         case .mail: [.mailFolder, .mailAutomation]
         case .calendar: [.calendars, .calendarAutomation]
         case .reminders: [.reminders, .remindersAutomation]
@@ -102,6 +108,8 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .messages:
             "SMS needs Text Message Forwarding turned on for this Mac on your iPhone. A sent message is accepted by Messages; delivery is not confirmed."
+        case .whatsapp:
+            "Reads WhatsApp for Mac's data on this Mac. Nothing is marked as read, and locked and hidden chats are never read. Sending goes through the Footbridge WhatsApp Send shortcut, and delivery is not confirmed."
         case .shortcuts:
             "Broad trust: a shortcut can reach other apps, files, and network services on its own. Turning other integrations off does not stop a shortcut from using them."
         case .maps:
@@ -144,6 +152,27 @@ struct EngineServices: Codable, Equatable {
     var webhooks: WebhookServiceStatus?
     var oauth: OAuthServiceStatus?
     var remote: RemoteStatus?
+    var whatsappSend: WhatsAppSendServiceStatus?
+}
+
+// MARK: - WhatsApp sending
+
+/// The engine's view of sending through the WhatsApp send shortcut.
+struct WhatsAppSendServiceStatus: Codable, Equatable {
+    /// missing, installed, duplicates, or unknown: the engine's last check.
+    var shortcut: String
+    /// A send timed out; the engine holds sends until a test send succeeds.
+    var needsApproval: Bool
+}
+
+/// The outcome of the owner's test send.
+struct WhatsAppSendResult: Decodable, Equatable {
+    /// accepted_locally, unknown, or failed.
+    var status: String
+    var reason: String?
+    var detail: String?
+    var durationMs: Int?
+    var recordedLocally: Bool?
 }
 
 // MARK: - Remote access
@@ -239,11 +268,25 @@ struct OAuthConnection: Codable, Equatable, Identifiable {
 enum WebhookSource: String, CaseIterable, Identifiable, Codable {
     case mail
     case messages
+    case whatsapp
 
     var id: String { rawValue }
-    var integration: Integration { self == .mail ? .mail : .messages }
+    var integration: Integration {
+        switch self {
+        case .mail: .mail
+        case .messages: .messages
+        case .whatsapp: .whatsapp
+        }
+    }
     var title: String { integration.title }
-    var folderPermission: PermissionKind { self == .mail ? .mailFolder : .messagesFolder }
+    /// The macOS access detection needs: a folder for Mail and Messages, WhatsApp's app data for WhatsApp.
+    var accessPermission: PermissionKind {
+        switch self {
+        case .mail: .mailFolder
+        case .messages: .messagesFolder
+        case .whatsapp: .whatsappData
+        }
+    }
 }
 
 struct WebhookGap: Codable, Equatable, Hashable {
@@ -277,9 +320,9 @@ struct WebhookServiceStatus: Codable, Equatable {
         sources[source.rawValue]
     }
 
-    func missingFolders(_ permissions: [PermissionKind: PermissionStatus]) -> [WebhookSource] {
+    func missingAccess(_ permissions: [PermissionKind: PermissionStatus]) -> [WebhookSource] {
         WebhookSource.allCases.filter {
-            source($0)?.active == true && permissions[$0.folderPermission] == .notGrantedInSettings
+            source($0)?.active == true && permissions[$0.accessPermission] == .notGrantedInSettings
         }
     }
 }
@@ -464,6 +507,8 @@ struct EngineSettings: Codable, Equatable {
     var network: NetworkSettings
     var remote: RemoteSettings
     var interactiveUiDefault: Bool
+    /// BCP 47 language for WhatsApp voice message transcripts; empty means the Mac's language.
+    var whatsappVoiceLanguage: String?
 }
 
 struct ToolInfo: Codable, Identifiable, Equatable {

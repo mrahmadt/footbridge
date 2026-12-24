@@ -24,6 +24,7 @@ struct IntegrationIcon: View {
     private static let appIcons: [String: NSImage] = {
         let bundleIdentifiers = [
             "messages": "com.apple.MobileSMS",
+            "whatsapp": "net.whatsapp.WhatsApp",
             "mail": "com.apple.mail",
             "calendar": "com.apple.iCal",
             "reminders": "com.apple.reminders",

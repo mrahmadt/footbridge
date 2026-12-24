@@ -18,7 +18,15 @@ public enum ShortcutsOps {
     }
     """
 
+    /// Shortcuts Footbridge adds for its own integrations. Clients reach them only through those
+    /// integrations' tools, which check grants and limits, so the Shortcuts tools neither list nor run them.
+    static let managed: Set<String> = [WeatherOps.shortcutName, WhatsAppSendOps.shortcutName]
+
+    /// Test seam: replaces the Shortcuts Events listing.
+    static var listOverride: [[String: Any]]?
+
     static func all() throws -> [[String: Any]] {
+        if let listOverride { return listOverride }
         guard let list = try Scripting.run(listScript, params: [:], timeout: 30, app: "Shortcuts") as? [[String: Any]] else {
             throw BridgeError("app_unavailable", "Shortcuts returned an unexpected result")
         }
@@ -26,7 +34,7 @@ public enum ShortcutsOps {
     }
 
     public static func list(_ p: Params) throws -> Any? {
-        var items = try all()
+        var items = try all().filter { !managed.contains($0["name"] as? String ?? "") }
         if let q = try p.string("query")?.lowercased().trimmingCharacters(in: .whitespaces), !q.isEmpty {
             items = items.filter { ($0["name"] as? String ?? "").lowercased().contains(q) }
         }
@@ -41,11 +49,17 @@ public enum ShortcutsOps {
 
     static func resolve(_ p: Params) throws -> [String: Any] {
         let items = try all()
+        func refuseManaged(_ name: String?) throws {
+            guard let name, managed.contains(name) else { return }
+            throw BridgeError.invalid("\(name) belongs to Footbridge's own integrations and can't be used through the Shortcuts tools")
+        }
         if let id = try p.string("shortcut_id") {
             guard let hit = items.first(where: { ($0["id"] as? String) == id }) else { throw BridgeError.notFound("shortcut") }
+            try refuseManaged(hit["name"] as? String)
             return hit
         }
         let name = try p.requiredString("name")
+        try refuseManaged(name)
         let hits = items.filter { ($0["name"] as? String) == name }
         if hits.count > 1 {
             throw BridgeError("ambiguous_identifier", "several shortcuts have this name; pass shortcut_id",

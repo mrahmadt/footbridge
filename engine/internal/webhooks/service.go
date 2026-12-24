@@ -19,6 +19,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/mrahmadt/footbridge/engine/internal/identity"
+	"github.com/mrahmadt/footbridge/engine/internal/integrations"
 	"github.com/mrahmadt/footbridge/engine/internal/native"
 	"github.com/mrahmadt/footbridge/engine/internal/seal"
 )
@@ -43,6 +44,8 @@ type Options struct {
 	Bridge   native.Caller
 	Logf     func(format string, args ...any)
 	Now      func() time.Time
+	// WhatsAppVoice transcribes voice messages in event bodies; nil sends their placeholder.
+	WhatsAppVoice *integrations.WhatsAppVoice
 
 	// Test hooks.
 	PollInterval time.Duration
@@ -84,6 +87,7 @@ type Service struct {
 	identity     Authorizer
 	sealer       *seal.Sealer
 	bridge       native.Caller
+	voice        *integrations.WhatsAppVoice
 	logf         func(string, ...any)
 	now          func() time.Time
 	pollInterval time.Duration
@@ -148,6 +152,7 @@ func New(opts Options) (*Service, error) {
 		identity:     opts.Identity,
 		sealer:       opts.Sealer,
 		bridge:       opts.Bridge,
+		voice:        opts.WhatsAppVoice,
 		logf:         opts.Logf,
 		now:          opts.Now,
 		pollInterval: opts.PollInterval,
@@ -160,6 +165,7 @@ func New(opts Options) (*Service, error) {
 		sources: map[identity.Integration]*sourceRuntime{
 			identity.Mail:     {skipped: map[string]int{}},
 			identity.Messages: {skipped: map[string]int{}},
+			identity.WhatsApp: {skipped: map[string]int{}},
 		},
 		wake:     make(chan struct{}, 1),
 		pollWake: make(chan struct{}, 1),
@@ -237,6 +243,19 @@ func (s *Service) wakePolling() {
 	}
 }
 
+// sourceIntegrations are the integrations webhooks can subscribe to.
+var sourceIntegrations = []identity.Integration{identity.Mail, identity.Messages, identity.WhatsApp}
+
+const unsupportedIntegration = "webhooks are available for mail, messages and whatsapp"
+
+func allSources() map[identity.Integration]bool {
+	out := map[identity.Integration]bool{}
+	for _, integration := range sourceIntegrations {
+		out[integration] = true
+	}
+	return out
+}
+
 // activeSubscriptions returns enabled subscriptions whose client may
 // currently receive the integration.
 func (s *Service) activeSubscriptions(integration identity.Integration) []Subscription {
@@ -312,7 +331,7 @@ func (s *Service) detectLoop(ctx context.Context) {
 			s.closeMonitor(monitor)
 			monitor = nil
 			retryAt = time.Now().Add(defaultPollInterval)
-			forced = map[identity.Integration]bool{identity.Mail: true, identity.Messages: true}
+			forced = allSources()
 		}
 		previous := monitor
 		var generation uint64
@@ -325,11 +344,11 @@ func (s *Service) detectLoop(ctx context.Context) {
 			events, watchErrors = monitor.watcher.Events, monitor.watcher.Errors
 			if monitor != previous || monitor.generation != generation {
 				// Replacing registrations may discard queued notifications.
-				forced = map[identity.Integration]bool{identity.Mail: true, identity.Messages: true}
+				forced = allSources()
 				eventPass = false
 			}
 		}
-		for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+		for _, integration := range sourceIntegrations {
 			if ctx.Err() != nil {
 				return
 			}
@@ -436,7 +455,7 @@ func (s *Service) Status() Status {
 		Failed:        counts[StateFailed],
 		Sources:       map[string]SourceStatus{},
 	}
-	for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+	for _, integration := range sourceIntegrations {
 		state := s.store.source(integration)
 		active := len(s.activeSubscriptions(integration)) > 0
 		s.mu.Lock()

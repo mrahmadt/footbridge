@@ -83,3 +83,56 @@ func MessageBodyText(ctx context.Context, bridge native.Caller, rowID int64, gui
 	text, truncated := truncateRunes(item.Text, maxChars)
 	return text, truncated || item.TextTruncated, BodyAvailable, nil
 }
+
+// WhatsAppBodyText returns the text of one WhatsApp message identified by its
+// database row, chat and stanza ID. When the row no longer matches, or its
+// chat is now hidden, locked or removed, the body is BodyUnavailable. A voice
+// message is transcribed. While retry is set, a voice message WhatsApp hasn't
+// downloaded yet, or one the bridge failed to transcribe, is BodyPending; after
+// that its 🎤 text says why there's no transcript. Media without a caption is empty.
+func WhatsAppBodyText(ctx context.Context, bridge native.Caller, voice *WhatsAppVoice, rowID int64, chatID, stanzaID string, maxChars int, retry bool) (string, bool, BodyState, error) {
+	var out struct {
+		Items []struct {
+			RowID            int64   `json:"rowid"`
+			MessageID        string  `json:"message_id"`
+			ChatID           string  `json:"chat_id"`
+			StanzaID         *string `json:"stanza_id"`
+			Kind             string  `json:"kind"`
+			Text             *string `json:"text"`
+			TextTruncated    bool    `json:"text_truncated"`
+			TranscriptStatus string  `json:"transcript_status"`
+			VoiceKey         string  `json:"voice_key"`
+		} `json:"items"`
+	}
+	params := map[string]any{"after_rowid": rowID - 1, "limit": 1, "max_text": maxChars}
+	if err := bridge.Call(ctx, "whatsapp.since", params, &out, native.WithTimeout(30*time.Second)); err != nil {
+		return "", false, "", err
+	}
+	if len(out.Items) != 1 {
+		return "", false, BodyUnavailable, nil
+	}
+	item := out.Items[0]
+	stanza := ""
+	if item.StanzaID != nil {
+		stanza = *item.StanzaID
+	}
+	if item.RowID != rowID || item.ChatID != chatID || stanza != stanzaID {
+		return "", false, BodyUnavailable, nil
+	}
+	if item.Kind == "voice" && item.TranscriptStatus == "not_downloaded" && retry {
+		return "", false, BodyPending, nil
+	}
+	text := ""
+	if item.Text != nil {
+		text = *item.Text
+	}
+	if item.VoiceKey != "" && voice != nil {
+		transcribed, err := voice.eventText(ctx, item.MessageID, item.VoiceKey, text)
+		if err != nil && retry {
+			return "", false, BodyPending, nil
+		}
+		text = transcribed
+	}
+	text, truncated := truncateRunes(text, maxChars)
+	return text, truncated || item.TextTruncated, BodyAvailable, nil
+}

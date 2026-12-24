@@ -37,6 +37,10 @@ type Deps struct {
 	// given precision, because Location Services authorizes the app and not
 	// its helper processes. Nil means no app is available.
 	CurrentLocation func(ctx context.Context, precision identity.LocationPrecision) (map[string]json.RawMessage, error)
+	// WhatsAppSend paces WhatsApp sends; Register creates one when nil.
+	WhatsAppSend *WhatsAppSend
+	// WhatsAppVoice transcribes voice messages; Register creates one when nil.
+	WhatsAppVoice *WhatsAppVoice
 }
 
 // Register adds every integration tool to registry.
@@ -48,6 +52,12 @@ func Register(registry *tools.Registry, deps Deps) {
 	if d.Location == nil {
 		d.Location = time.Local
 	}
+	if d.WhatsAppSend == nil {
+		d.WhatsAppSend = NewWhatsAppSend(d.Bridge, d.Now)
+	}
+	if d.WhatsAppVoice == nil {
+		d.WhatsAppVoice = NewWhatsAppVoice(d.Bridge, nil)
+	}
 	registry.Register(contactsTools(d)...)
 	registry.Register(calendarTools(d)...)
 	registry.Register(remindersTools(d)...)
@@ -55,6 +65,7 @@ func Register(registry *tools.Registry, deps Deps) {
 	registry.Register(shortcutsTools(d)...)
 	registry.Register(mailTools(d)...)
 	registry.Register(messagesTools(d)...)
+	registry.Register(whatsappTools(d)...)
 	registry.Register(iCloudDriveTools(d)...)
 	registry.Register(mapsTools(d)...)
 	registry.Register(locationTools(d)...)
