@@ -279,9 +279,9 @@ button.wa-chip:hover { background: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255
 .composer-wrap { flex: none; background: var(--bg); border-top: 1px solid var(--line-soft); }
 .composer { display: flex; gap: 8px; align-items: flex-end; padding: 8px 10px; }
 .reply {
-  flex: 1; min-width: 0; height: 32px; min-height: 32px; max-height: 120px; resize: none; padding: 6px 12px;
+  flex: 1; min-width: 0; height: auto; min-height: 32px; max-height: 120px; resize: none; padding: 6px 12px;
   border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--fg); font: inherit; line-height: 1.4;
-  scrollbar-width: thin;
+  overflow-y: hidden; scrollbar-width: thin;
 }
 .reply:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; border-radius: 16px; }
 .send {

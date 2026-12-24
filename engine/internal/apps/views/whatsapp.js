@@ -336,9 +336,12 @@
     const send = h("button", { class: "send", type: "button", "aria-label": "Send to " + name, title: "Send (⌘↩)", disabled: true }, y.icon("send"));
     const error = h("p", { class: "inline-error", role: "alert" });
     let busy = false;
+    // Grow with the text up to 120 px, then scroll. The borders count, since sizes include them.
     const fit = () => {
       field.style.height = "auto";
-      field.style.height = Math.min(field.scrollHeight, 120) + "px";
+      const full = field.scrollHeight + field.offsetHeight - field.clientHeight;
+      field.style.height = Math.min(full, 120) + "px";
+      field.style.overflowY = full > 120 ? "auto" : "hidden";
     };
     const sync = () => { send.disabled = busy || !field.value.trim(); };
     field.addEventListener("input", () => { fit(); sync(); });
