@@ -65,6 +65,7 @@ public enum WhatsAppOps {
         let hasPushNames: Bool
         private var lids: [String: String]?
         private var pushNames: [String: String]?
+        private var photos: [String: String]?
         private(set) var phoneLookupAvailable = true
 
         init(db: ReadOnlyDatabase, version: String?, container: URL, hasPushNames: Bool) {
@@ -103,6 +104,22 @@ public enum WhatsAppOps {
                 pushNames = map
             }
             return pushNames?[jid]
+        }
+
+        /// Whether WhatsApp keeps a photo of a chat on this Mac, as avatar() reads it.
+        func hasPhoto(_ jid: String) -> Bool {
+            if photos == nil {
+                var map: [String: String] = [:]
+                if (try? db.columns("ZWAPROFILEPICTUREITEM"))?.isSuperset(of: ["ZJID", "ZPATH"]) == true {
+                    _ = try? db.query("SELECT ZJID, ZPATH FROM ZWAPROFILEPICTUREITEM WHERE ZJID IS NOT NULL AND ZPATH IS NOT NULL ORDER BY Z_PK") { r -> Int in
+                        if let j = r.text(0), let path = r.text(1)?.nilIfEmpty { map[j] = path }
+                        return 0
+                    }
+                }
+                photos = map
+            }
+            guard let base = photos?[jid] else { return false }
+            return file(base + ".thumb", in: nil) != nil || file(base + ".jpg", in: nil) != nil
         }
 
         func phone(_ jid: String?) -> String? {
@@ -338,6 +355,7 @@ public enum WhatsAppOps {
             "unread_count": max(0, chat.unread),
             "marked_unread": chat.unread == -1,
             "archived": chat.archived,
+            "has_photo": store.hasPhoto(chat.jid),
         ]
         if chat.isGroup {
             out["is_member"] = (chat.groupState ?? 0) == 0

@@ -6,4 +6,5 @@ const (
 	uiCalendar  = "ui://footbridge/calendar.html"
 	uiNotes     = "ui://footbridge/notes.html"
 	uiReminders = "ui://footbridge/reminders.html"
+	uiWhatsApp  = "ui://footbridge/whatsapp.html"
 )

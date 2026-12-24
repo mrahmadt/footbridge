@@ -207,5 +207,10 @@ extension WhatsAppReaderTests {
         XCTAssertEqual(code { try WhatsAppOps.getAttachment(params(["avatar_of": "15550100003@s.whatsapp.net"])) }?.code, "not_found", "a hidden chat")
         XCTAssertEqual(code { try WhatsAppOps.getAttachment(params(["avatar_of": "120363000000000001@g.us"])) }?.message,
                        "No photo for this chat is stored on this Mac.")
+
+        let chats = (obj(try WhatsAppOps.searchChats(params([:])))["items"] as? [JSONObject]) ?? []
+        let flags = Dictionary(uniqueKeysWithValues: chats.compactMap { c in (c["chat_id"] as? String).map { ($0, c["has_photo"] as? Bool) } })
+        XCTAssertEqual(flags["15550100001@s.whatsapp.net"], true)
+        XCTAssertEqual(flags["120363000000000001@g.us"], false)
     }
 }

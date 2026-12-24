@@ -60,14 +60,14 @@ WhatsApp needs [WhatsApp for Mac](https://apps.apple.com/app/id310633997) instal
 
 If WhatsApp for Mac isn't installed, the integration can't be turned on and its tools aren't offered to clients. If WhatsApp is removed later, Footbridge turns the integration off and tools return `source_unavailable`. After installing WhatsApp, reconnect clients so they see its tools.
 
-| Tool | Changes data | What it does |
-|---|---|---|
-| `whatsapp_search_chats` | | Finds chats by name or part of a phone number, most recently active first, with unread counts; can list only groups, only one-to-one chats, or only chats with unread messages |
-| `whatsapp_get_chat` | | Reads a chat newest first by `chat_id`, phone number, contact name, or group name; with `unread_only`, returns just its unread messages |
-| `whatsapp_search_messages` | | Searches message text and captions by chat, sender (including `me`), and date |
-| `whatsapp_get_unread` | | Returns unread messages across all chats and groups, most recently active chat first |
-| `whatsapp_get_attachment` | | Returns a photo, sticker, or video still as an image, a voice message's transcript, the details of an audio file or document, or a chat's photo |
-| `whatsapp_send_message` | Yes | Sends one text message to a chat, a phone number, or a group |
+| Tool | Changes data | Interactive | What it does |
+|---|---|---|---|
+| `whatsapp_search_chats` | | Yes | Finds chats by name or part of a phone number, most recently active first, with unread counts; can list only groups, only one-to-one chats, or only chats with unread messages |
+| `whatsapp_get_chat` | | Yes | Reads a chat newest first by `chat_id`, phone number, contact name, or group name; with `unread_only`, returns just its unread messages |
+| `whatsapp_search_messages` | | Yes | Searches message text and captions by chat, sender (including `me`), and date |
+| `whatsapp_get_unread` | | Yes | Returns unread messages across all chats and groups, most recently active chat first |
+| `whatsapp_get_attachment` | | | Returns a photo, sticker, or video still as an image, a voice message's transcript, the details of an audio file or document, or a chat's photo |
+| `whatsapp_send_message` | Yes | Yes | Sends one text message to a chat, a phone number, or a group |
 
 - **Unread messages.** `whatsapp_get_unread` returns up to `limit` chats (default 20, maximum 100) and up to `per_chat_limit` messages for each (default 20, maximum 200). Each chat has WhatsApp's `unread_count`, the number returned, and `incomplete` when this Mac has fewer messages than the count. A chat you marked as unread has `marked_unread` and its latest message. Archived chats are left out unless `include_archived` is set, and groups can be left out with `include_groups`. To get the unread messages of one chat, contact, or group, use `whatsapp_get_chat` with `unread_only`. Counts reset only when you open the chat in WhatsApp.
 - **Finding a chat.** `chat_id` from `whatsapp_search_chats` is the most reliable. A phone number with its country code must match exactly; without it, the end of the number is matched. Group names ignore case, spacing, and direction marks, but not spelling. When more than one chat matches, the candidates are returned and nothing is read. When no group matches, similar group names are suggested.
@@ -86,6 +86,7 @@ If WhatsApp for Mac isn't installed, the integration can't be turned on and its 
 - **Send limits.** One message at a time, at least 5 seconds apart, and at most 30 an hour across all clients. Otherwise the tool returns `rate_limited` with `retry_after_seconds`. Messages are text only: no attachments, replies, mentions, or reactions.
 - **Paused sending.** A send that times out usually means Shortcuts is waiting for permission. Footbridge then refuses further sends with `permission_required` until a test message from the WhatsApp row goes through.
 - **Can this client send?** Read results include `can_send`. When it's `false`, `send_blocked` says why: `read_only_access`, `shortcut_not_set_up`, `duplicate_shortcuts`, or `needs_approval`.
+- **Interactive card.** In clients that support MCP Apps, WhatsApp results show as a card: chats on the left and the selected conversation on the right, with photos, voice message transcripts, and date and unread dividers. Choosing a chat or **Earlier** reads more messages with `whatsapp_get_chat`, and photos load with `whatsapp_get_attachment` as they scroll into view. When the client can send, a reply box sends to the chat on screen only when you press Send (or ⌘↩); otherwise the card says why it can't. A send that matches more than one group shows the candidates to choose from. Reading in the card doesn't mark anything as read.
 - **Format changes.** A WhatsApp update can change how it stores data. Footbridge checks the parts it needs and returns `unsupported_schema`, naming what's missing and the WhatsApp version, instead of guessing. Message types it doesn't recognize come back as `other` with their raw type, and the result includes a warning.
 
 ## Mail

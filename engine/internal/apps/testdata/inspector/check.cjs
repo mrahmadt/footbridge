@@ -15,6 +15,8 @@ const cases = [
   ["calendar", "calendar_search_events", "Search events", "Synthetic appointment", { start: "2026-12-10", end: "2026-12-11" }],
   ["notes", "notes_search_notes", "Search notes", "Synthetic notebook", {}],
   ["reminders", "reminders_search_reminders", "Search reminders", "Synthetic errand", { status: "all" }],
+  ["whatsapp", "whatsapp_get_unread", "Unread WhatsApp messages", "Synthetic group", {}],
+  ["whatsapp", "whatsapp_search_chats", "Search WhatsApp chats", "Synthetic friend", {}],
 ];
 
 const children = [];
@@ -55,7 +57,54 @@ async function idle(card) {
   await until(async () => !(await card.locator('[aria-busy="true"]').count()));
 }
 
-async function exercise(card, name) {
+async function whatsapp(card, tool) {
+  const button = label => card.getByRole("button", { name: label, exact: true }).first();
+  const chat = name => card.getByRole("button", { name: new RegExp("^" + name) });
+  // Narrow cards show the chat list and one chat in turn.
+  const narrow = (await card.locator(".split.narrow").count()) > 0;
+  const said = text => card.locator(".wall").getByText(text, { exact: true });
+  const back = async () => { if (narrow) await card.getByRole("button", { name: "Back to chats" }).first().click(); };
+  if (tool === "whatsapp_search_chats") {
+    if (!narrow) await card.getByText("Choose a chat to read it here.", { exact: true }).waitFor();
+    await card.getByRole("searchbox", { name: "Filter chats" }).fill("friend");
+    assert(!(await chat("Synthetic group").isVisible()));
+    await click(chat("Synthetic friend"), "whatsapp.get_chat");
+    await said("Synthetic older text").waitFor();
+    await card.getByRole("region", { name: "Synthetic friend" }).getByText("Start of chat", { exact: true }).waitFor();
+    return { narrow };
+  }
+  // Unread messages arrive with the result; the photo loads through get_attachment as image content.
+  if (narrow) await chat("Synthetic group").click();
+  await said("3 unread messages").waitFor();
+  await said("🎤 Synthetic voice transcript").waitFor();
+  const thumb = card.locator(".thumb[data-image]");
+  await thumb.waitFor();
+  // Inspector 2.18 sets img-src 'none' for views without resource domains, unlike the MCP Apps
+  // spec's img-src data:, so the card's placeholder for blocked images is what shows there.
+  const image = await thumb.getAttribute("data-image");
+  assert(["shown", "blocked"].includes(image));
+  assert(calls.includes("whatsapp.get_attachment"));
+  // A marked-unread chat shows its latest message; Earlier reads further back.
+  await back();
+  await chat("Synthetic friend").click();
+  await said("Synthetic newer text").waitFor();
+  await click(button("Earlier"), "whatsapp.get_chat");
+  await said("Synthetic older text").waitFor();
+  await card.getByRole("region", { name: "Synthetic friend" }).getByText("Start of chat", { exact: true }).waitFor();
+  assert.equal(await said("Synthetic newer text").count(), 1);
+  // A reply is sent only when the owner presses Send, to the chat on screen.
+  const reply = card.getByRole("textbox", { name: "Reply to Synthetic friend" });
+  const send = card.getByRole("button", { name: "Send to Synthetic friend" });
+  assert(await send.isDisabled());
+  await reply.fill("Synthetic reply");
+  await click(send, "whatsapp.send");
+  await card.getByText(/In WhatsApp on this Mac/).waitFor();
+  assert.equal(await reply.inputValue(), "");
+  return { narrow, image };
+}
+
+async function exercise(card, name, tool) {
+  if (name === "whatsapp") return whatsapp(card, tool);
   const summary = card.locator("summary").first();
   const button = label => card.getByRole("button", { name: label, exact: true }).first();
   const open = async app => {
@@ -151,7 +200,7 @@ async function run() {
     const result = cli("off", "tools/call", ["--tool-name", tool, "--tool-args-json", JSON.stringify(args)]);
     assert(!result.isError);
     assert.deepEqual(result.structuredContent, JSON.parse(result.content[0].text));
-    assert(result.structuredContent.items.some(row => (row.subject ?? row.title) === title));
+    assert(result.structuredContent.items.some(row => (row.subject ?? row.title ?? row.name) === title));
     step = name + " resource metadata";
     const { appInfo: info } = cli("on", "tools/call", ["--tool-name", tool, "--app-info", "--advertise-apps"]);
     assert(info.hasApp && info.resourceUri === `ui://footbridge/${name}.html`);
@@ -217,11 +266,11 @@ async function run() {
     await page.getByTestId("open-app").click();
     await page.locator('[data-testid="apps-form"][data-app-status="ready"]').waitFor();
     const card = page.frameLocator("iframe").first().frameLocator("iframe").first().locator(`main[data-view="${name}"]`);
-    await card.getByText(row, { exact: true }).waitFor();
+    await card.getByText(row, { exact: true }).first().waitFor();
     step = name + " card actions";
-    await exercise(card, name);
-    cards.push({ name, tool, title: row, nativeCalls: calls.slice(first) });
-    if (evidence) await card.screenshot({ path: path.join(evidence, name + ".png") });
+    const observed = await exercise(card, name, tool);
+    cards.push({ name, tool, title: row, nativeCalls: calls.slice(first), ...observed });
+    if (evidence) await card.screenshot({ path: path.join(evidence, tool + ".png") });
     console.log("PASS rendered and clicked", name);
   }
   if (evidence) fs.writeFileSync(path.join(evidence, "result.json"), JSON.stringify({
