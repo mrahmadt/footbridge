@@ -91,7 +91,9 @@ The allowlist adds to authentication; every request still needs a key or sign-in
 
 ## Interactive results (MCP Apps)
 
-Clients that support the [MCP Apps extension](https://modelcontextprotocol.io/extensions/apps/overview) can show Mail, Calendar, Notes, and Reminders results as interactive cards. Cards run in the client's sandbox, use only resources bundled in Footbridge, load no remote scripts, images, or fonts, and display message and note content as sanitized data. Every action a card takes is a normal tool call with the same permission checks.
+Clients that support the [MCP Apps extension](https://modelcontextprotocol.io/extensions/apps/overview) can show Mail, Calendar, Notes, Reminders, and WhatsApp results as interactive cards. Cards run in the client's sandbox, use only resources bundled in Footbridge, load no remote scripts, images, or fonts, and display message and note content as sanitized data. Every action a card takes is a normal tool call with the same permission checks.
+
+The WhatsApp card shows photos that `whatsapp_get_attachment` returns as `data:` images, which the MCP Apps specification allows in every card. A client that blocks them, as MCP Inspector 2.18.0 does, shows a placeholder instead.
 
 - **Settings › Clients › Default for clients › Show interactive results** sets the default.
 - Each client's **Interactive results** setting can be **Use default**, **On**, or **Off**. Clients set to On or Off keep that choice when the default changes.
@@ -161,7 +163,7 @@ These tests used 0.1.0 builds, with dedicated test clients. Client versions and 
 | Client | Version | Tested |
 |---|---|---|
 | MCP Inspector CLI | 2.18.0 | stdio with an API key; Streamable HTTP with an API key; OAuth sign-in, including registration, approval on the Mac, and a client limited to its granted integration; the interactive-result metadata and resources |
-| MCP Inspector web | 2.18.0, Chromium 158.0.8127.18 | Rendered all four bundled cards over loopback HTTP with sample data. Mail loaded a body and marked a message read; Calendar opened the requested recurring occurrence; Notes loaded a body and opened the note; Reminders completed and reopened a reminder. With cards off, Inspector CLI returned matching text and structured results for each search. |
+| MCP Inspector web | 2.18.0, Chromium 158.0.8127.18 | Rendered all five bundled cards over loopback HTTP with sample data. Mail loaded a body and marked a message read; Calendar opened the requested recurring occurrence; Notes loaded a body and opened the note; Reminders completed and reopened a reminder; WhatsApp showed unread messages, opened a chat, loaded earlier messages, and sent a reply to the synthetic fixture, with the photo placeholder because Inspector blocks `data:` images. With cards off, Inspector CLI returned matching text and structured results for each search. |
 | Claude Desktop | 18.35363.2 | stdio through the bundled relay. With sample data, all four cards rendered inline. Mail loaded a body, opened the message and marked it read; Calendar expanded and opened the event; Notes loaded a body and opened the note; Reminders completed, reopened and opened a reminder. |
 | ChatGPT web | Version not exposed | Streamable HTTP with OAuth through public remote access. A Reminders-only client searched for one dedicated test reminder; the matching result and an interactive Reminders card rendered. No write action was tested. The temporary client and custom app were removed and public remote access was turned off after the test. |
 | Claude Code | 2.1.330 | stdio and Streamable HTTP with an API key, calling a tool through each |
@@ -175,5 +177,6 @@ Not yet tested:
 
 - ChatGPT write actions, including interactive completion/reopen actions; the web test covered only a read-only Reminders search and card rendering.
 - Rendering interactive results in Cursor or VS Code. VS Code loaded the tools from a Streamable HTTP entry, but no card has been rendered there yet.
+- The WhatsApp card in Claude Desktop or ChatGPT, and with real WhatsApp data. It has been rendered only in MCP Inspector and a local test host, with sample data.
 - Claude Desktop with real Apple data and the app-generated configuration. The rendering test used a temporary relay entry and sample data.
 - Clients that accept only one JSON Schema type per field. Some optional fields are declared as `"type": ["null", …]`, which such clients may reject or simplify.

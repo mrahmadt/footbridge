@@ -76,6 +76,15 @@ const footbridge = (() => {
     }
   });
 
+  // An image a tool returns arrives as image content beside the JSON. Views get it as a data: URI,
+  // which the Content Security Policy allows, and only for the image types tools return.
+  function imageOf(content) {
+    if (!Array.isArray(content)) return null;
+    const block = content.find((c) => c && c.type === "image" && typeof c.data === "string");
+    if (!block || !/^image\/(png|jpeg|gif|webp)$/.test(block.mimeType) || !/^[A-Za-z0-9+/]+={0,2}$/.test(block.data)) return null;
+    return "data:" + block.mimeType + ";base64," + block.data;
+  }
+
   function payload(result) {
     if (!result || typeof result !== "object") return { error: "The tool returned no result." };
     let data = result.structuredContent;
@@ -89,15 +98,25 @@ const footbridge = (() => {
     }
     if (result.isError || (data && data.error)) {
       const e = (data && data.error) || {};
-      return { error: e.message || text || "The tool failed.", code: e.code };
+      const details = e.details && typeof e.details === "object" ? e.details : undefined;
+      return { error: e.message || text || "The tool failed.", code: e.code, details };
     }
     if (!data || typeof data !== "object") return { error: "The tool returned a result this view cannot display." };
-    return { data };
+    return { data, image: imageOf(result.content) };
   }
 
   function show(result) {
     const out = payload(result);
     if (out.error) {
+      if (view.fail) {
+        clear(app);
+        try {
+          if (view.fail({ message: out.error, code: out.code, details: out.details }, args)) {
+            view.rendered = true;
+            return;
+          }
+        } catch (_) { /* fall back to the shared error state */ }
+      }
       state("error", view.failed, describe({ message: out.error, code: out.code }));
       return;
     }
@@ -118,16 +137,22 @@ const footbridge = (() => {
     updateContext: () => !!host.updateModelContext,
   };
 
-  async function callTool(name, toolArgs) {
+  async function call(name, toolArgs) {
     if (!can.callTools()) throw new Error("This host does not allow views to run tools.");
     const out = payload(await request("tools/call", { name, arguments: toolArgs }));
     if (out.error) {
       const err = new Error(out.error);
       err.code = out.code;
+      err.details = out.details;
       throw err;
     }
-    return out.data;
+    return out;
   }
+
+  async function callTool(name, toolArgs) { return (await call(name, toolArgs)).data; }
+
+  // callToolImage returns a tool's image as a data: URI, or null when it returned none.
+  async function callToolImage(name, toolArgs) { return (await call(name, toolArgs)).image; }
 
   function openLink(url) {
     if (!can.openLinks() || typeof url !== "string" || !/^https?:\/\//i.test(url)) return;
@@ -185,6 +210,15 @@ const footbridge = (() => {
     envelope: ["M4 6.5h16v11H4z", "M4.5 7l7.5 6 7.5-6"],
     alert: ["M12 9v4", "M12 16.5v.01", "M10.4 4.2L3 17.5a1.8 1.8 0 0 0 1.6 2.7h14.8a1.8 1.8 0 0 0 1.6-2.7L13.6 4.2a1.8 1.8 0 0 0-3.2 0z"],
     trash: ["M4.5 7h15", "M9.5 7V4.5h5V7", "M6.5 7l1 13h9l1-13"],
+    search: ["M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z", "M15.5 15.5L20 20"],
+    send: ["M4.5 12L20 4.5 15.5 20l-3-6.5z", "M12.5 13.5L20 4.5"],
+    history: ["M4.5 12a7.5 7.5 0 1 0 2.2-5.3", "M4.5 4.5v3.2h3.2", "M12 8v4.3l3 1.8"],
+    back: ["M14.5 5.5L8 12l6.5 6.5"],
+    mic: ["M12 3.5a2.5 2.5 0 0 1 2.5 2.5v5.5a2.5 2.5 0 0 1-5 0V6A2.5 2.5 0 0 1 12 3.5z", "M6.5 11a5.5 5.5 0 0 0 11 0", "M12 16.5V20"],
+    photo: ["M4.5 5.5h15v13h-15z", "M4.5 15.5l4.5-4.5 4 4 2.5-2.5 4 4", "M15.5 9.5h.01"],
+    play: ["M9 7.5v9l7.5-4.5z"],
+    doc: ["M7 3.5h7l4 4v13H7z", "M14 3.5v4h4", "M9.5 12.5h6", "M9.5 16h6"],
+    person: ["M12 11.5a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5z", "M5 20c.8-3.6 3.6-5.8 7-5.8s6.2 2.2 7 5.8"],
   };
 
   function icon(name, label) {
@@ -385,7 +419,7 @@ const footbridge = (() => {
 
   return {
     start, h, add, clear, icon, button, state, announce, describe, sentence,
-    callTool, openLink, tellModel, toolName, can,
+    callTool, callToolImage, openLink, tellModel, toolName, can,
     parseWhen, format, dayKey, dayOffset, dayLabel, time, brief, full, isPast, bytes, plural, htmlText,
     get args() { return args; },
     app,

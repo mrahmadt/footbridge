@@ -99,7 +99,7 @@ func whatsappTools(d *Deps) []*tools.Tool {
 		tools.New(tools.Spec{
 			Name: "whatsapp_search_chats", Integration: identity.WhatsApp, Title: "Search WhatsApp chats",
 			Description: "Find WhatsApp chats by name or phone number, most recently active first. Each chat has its unread count, whether the owner marked it unread, and for groups whether the owner is still a member. Some one-to-one chats have no stored phone number. " + whatsappSource + " " + whatsappUntrusted,
-			ReadOnly:    true, Idempotent: true,
+			ReadOnly:    true, Idempotent: true, UIResource: uiWhatsApp,
 		}, func(ctx context.Context, call tools.Call, in whatsappChatsInput) (any, error) {
 			if err := tools.BoundText("query", in.Query, 256); err != nil {
 				return nil, err
@@ -115,7 +115,7 @@ func whatsappTools(d *Deps) []*tools.Tool {
 		tools.New(tools.Spec{
 			Name: "whatsapp_get_chat", Integration: identity.WhatsApp, Title: "Read WhatsApp chat",
 			Description: "Read a WhatsApp chat's messages, newest first, by chat_id, phone, contact name, or group name. If several chats match, the candidates are returned and nothing is read; if a group name matches none, similar names are suggested. Each message has a kind (text, image, video, voice, audio, contact, location, link, document, sticker, or other). With unread_only, only messages WhatsApp counts as unread are returned. " + whatsappVoiceNote + " " + whatsappSource + " " + whatsappUntrusted,
-			ReadOnly:    true, Idempotent: true,
+			ReadOnly:    true, Idempotent: true, UIResource: uiWhatsApp,
 		}, func(ctx context.Context, call tools.Call, in whatsappChatInput) (any, error) {
 			params := map[string]any{}
 			if err := whatsappLookup(params, true, in.ChatID, in.Phone, in.Contact, in.GroupName); err != nil {
@@ -151,7 +151,7 @@ func whatsappTools(d *Deps) []*tools.Tool {
 		tools.New(tools.Spec{
 			Name: "whatsapp_search_messages", Integration: identity.WhatsApp, Title: "Search WhatsApp messages",
 			Description: "Search WhatsApp messages and captions by text, chat, sender, and date, newest first. Text matching ignores case, diacritics and Arabic spelling variants, examines up to scan_limit recent messages, and reports when it stopped early. Voice message transcripts aren't searched. " + whatsappVoiceNote + " " + whatsappSource + " " + whatsappUntrusted,
-			ReadOnly:    true, Idempotent: true,
+			ReadOnly:    true, Idempotent: true, UIResource: uiWhatsApp,
 		}, func(ctx context.Context, call tools.Call, in whatsappSearchInput) (any, error) {
 			params := map[string]any{}
 			if err := whatsappLookup(params, false, in.ChatID, in.Phone, in.Contact, in.GroupName); err != nil {
@@ -198,7 +198,7 @@ func whatsappTools(d *Deps) []*tools.Tool {
 		tools.New(tools.Spec{
 			Name: "whatsapp_get_unread", Integration: identity.WhatsApp, Title: "Unread WhatsApp messages",
 			Description: "Unread WhatsApp messages across chats, most recently active chat first. limit is the number of chats; per_chat_limit caps the messages returned for each. Each chat has WhatsApp's unread_count and unread_returned, and incomplete when this Mac stores fewer messages than the count. A chat the owner marked as unread has marked_unread and its latest message instead. Unread counts reset only when the owner opens the chat in WhatsApp. Archived chats are left out unless include_archived is set. " + whatsappVoiceNote + " " + whatsappSource + " " + whatsappUntrusted,
-			ReadOnly:    true, Idempotent: true,
+			ReadOnly:    true, Idempotent: true, UIResource: uiWhatsApp,
 		}, func(ctx context.Context, call tools.Call, in whatsappUnreadInput) (any, error) {
 			perChat, err := tools.Limit(in.PerChatLimit, 20, 200)
 			if err != nil {

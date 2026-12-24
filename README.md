@@ -59,7 +59,7 @@ Once an assistant is connected, ask in plain language:
 
 ## Interactive results
 
-Assistants that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show Mail, Calendar, Notes, and Reminders results as cards you can click: read a message and mark it read, tick off a reminder, or open an event in Calendar. Every other assistant gets the same results as text.
+Assistants that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) show Mail, Calendar, Notes, Reminders, and WhatsApp results as cards you can click: read a message and mark it read, tick off a reminder, open an event in Calendar, or read a WhatsApp chat and reply to it. Every other assistant gets the same results as text.
 
 <table>
 <tr>
@@ -90,9 +90,17 @@ Assistants that support [MCP Apps](https://modelcontextprotocol.io/extensions/ap
 </picture>
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/images/card-whatsapp-dark.png">
+<img src="docs/images/card-whatsapp-light.png" alt="WhatsApp card with unread chats on the left and a group conversation on the right, showing an unread divider, a voice message transcript, a photo, and a reply box">
+</picture>
+</td>
+</tr>
 </table>
 
-The four cards, shown with sample data. [Tested clients](docs/clients.md#tested-clients) lists where they have been checked.
+The five cards, shown with sample data. [Tested clients](docs/clients.md#tested-clients) lists where they have been checked.
 
 ## You stay in control
 
