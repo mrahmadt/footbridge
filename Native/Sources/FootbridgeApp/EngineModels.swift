@@ -62,7 +62,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .messages:
             "Search chats and messages, read conversations, and send iMessage or SMS."
         case .whatsapp:
-            "Find chats, read conversations and unread messages, and search messages in WhatsApp for Mac."
+            "Find chats, read conversations and unread messages, search messages, and send text messages in WhatsApp for Mac."
         case .mail:
             "Search and read mail, compose drafts, send, reply, forward, move, and open messages."
         case .calendar:
@@ -109,7 +109,7 @@ enum Integration: String, CaseIterable, Identifiable, Codable {
         case .messages:
             "SMS needs Text Message Forwarding turned on for this Mac on your iPhone. A sent message is accepted by Messages; delivery is not confirmed."
         case .whatsapp:
-            "Reads WhatsApp for Mac's data on this Mac. Nothing is marked as read, and locked and hidden chats are never read."
+            "Reads WhatsApp for Mac's data on this Mac. Nothing is marked as read, and locked and hidden chats are never read. Sending goes through the Footbridge WhatsApp Send shortcut, and delivery is not confirmed."
         case .shortcuts:
             "Broad trust: a shortcut can reach other apps, files, and network services on its own. Turning other integrations off does not stop a shortcut from using them."
         case .maps:
@@ -152,6 +152,27 @@ struct EngineServices: Codable, Equatable {
     var webhooks: WebhookServiceStatus?
     var oauth: OAuthServiceStatus?
     var remote: RemoteStatus?
+    var whatsappSend: WhatsAppSendServiceStatus?
+}
+
+// MARK: - WhatsApp sending
+
+/// The engine's view of sending through the WhatsApp send shortcut.
+struct WhatsAppSendServiceStatus: Codable, Equatable {
+    /// missing, installed, duplicates, or unknown: the engine's last check.
+    var shortcut: String
+    /// A send timed out; the engine holds sends until a test send succeeds.
+    var needsApproval: Bool
+}
+
+/// The outcome of the owner's test send.
+struct WhatsAppSendResult: Decodable, Equatable {
+    /// accepted_locally, unknown, or failed.
+    var status: String
+    var reason: String?
+    var detail: String?
+    var durationMs: Int?
+    var recordedLocally: Bool?
 }
 
 // MARK: - Remote access

@@ -88,7 +88,7 @@ func whatsappTools(d *Deps) []*tools.Tool {
 			Name: "whatsapp_search_chats", Integration: identity.WhatsApp, Title: "Search WhatsApp chats",
 			Description: "Find WhatsApp chats by name or phone number, most recently active first. Each chat has its unread count, whether the owner marked it unread, and for groups whether the owner is still a member. Some one-to-one chats have no stored phone number. " + whatsappSource + " " + whatsappUntrusted,
 			ReadOnly:    true, Idempotent: true,
-		}, func(ctx context.Context, _ tools.Call, in whatsappChatsInput) (any, error) {
+		}, func(ctx context.Context, call tools.Call, in whatsappChatsInput) (any, error) {
 			if err := tools.BoundText("query", in.Query, 256); err != nil {
 				return nil, err
 			}
@@ -96,13 +96,15 @@ func whatsappTools(d *Deps) []*tools.Tool {
 			set(params, "query", strings.TrimSpace(in.Query))
 			set(params, "is_group", in.IsGroup)
 			set(params, "unread_only", in.UnreadOnly)
-			return d.list(ctx, "whatsapp_search_chats", "whatsapp.search_chats", params, in.Page, 25, 100, read)
+			return d.whatsappRead(ctx, call, func() (object, error) {
+				return d.list(ctx, "whatsapp_search_chats", "whatsapp.search_chats", params, in.Page, 25, 100, read)
+			})
 		}),
 		tools.New(tools.Spec{
 			Name: "whatsapp_get_chat", Integration: identity.WhatsApp, Title: "Read WhatsApp chat",
 			Description: "Read a WhatsApp chat's messages, newest first, by chat_id, phone, contact name, or group name. If several chats match, the candidates are returned and nothing is read; if a group name matches none, similar names are suggested. Each message has a kind (text, image, video, voice, audio, contact, location, link, document, sticker, or other). Voice messages start with 🎤. With unread_only, only messages WhatsApp counts as unread are returned. " + whatsappSource + " " + whatsappUntrusted,
 			ReadOnly:    true, Idempotent: true,
-		}, func(ctx context.Context, _ tools.Call, in whatsappChatInput) (any, error) {
+		}, func(ctx context.Context, call tools.Call, in whatsappChatInput) (any, error) {
 			params := map[string]any{}
 			if err := whatsappLookup(params, true, in.ChatID, in.Phone, in.Contact, in.GroupName); err != nil {
 				return nil, err
@@ -126,13 +128,15 @@ func whatsappTools(d *Deps) []*tools.Tool {
 			set(params, "before", before)
 			set(params, "unread_only", in.UnreadOnly)
 			params["max_text_chars"] = maxText
-			return d.list(ctx, "whatsapp_get_chat", "whatsapp.get_chat", params, in.Page, 50, 200, read)
+			return d.whatsappRead(ctx, call, func() (object, error) {
+				return d.list(ctx, "whatsapp_get_chat", "whatsapp.get_chat", params, in.Page, 50, 200, read)
+			})
 		}),
 		tools.New(tools.Spec{
 			Name: "whatsapp_search_messages", Integration: identity.WhatsApp, Title: "Search WhatsApp messages",
 			Description: "Search WhatsApp messages and captions by text, chat, sender, and date, newest first. Text matching ignores case, diacritics and Arabic spelling variants, examines up to scan_limit recent messages, and reports when it stopped early. " + whatsappSource + " " + whatsappUntrusted,
 			ReadOnly:    true, Idempotent: true,
-		}, func(ctx context.Context, _ tools.Call, in whatsappSearchInput) (any, error) {
+		}, func(ctx context.Context, call tools.Call, in whatsappSearchInput) (any, error) {
 			params := map[string]any{}
 			if err := whatsappLookup(params, false, in.ChatID, in.Phone, in.Contact, in.GroupName); err != nil {
 				return nil, err
@@ -167,13 +171,15 @@ func whatsappTools(d *Deps) []*tools.Tool {
 			if params["query"] != nil {
 				params["scan_limit"] = scan
 			}
-			return d.list(ctx, "whatsapp_search_messages", "whatsapp.search_messages", params, in.Page, 25, 100, native.WithTimeout(120*time.Second))
+			return d.whatsappRead(ctx, call, func() (object, error) {
+				return d.list(ctx, "whatsapp_search_messages", "whatsapp.search_messages", params, in.Page, 25, 100, native.WithTimeout(120*time.Second))
+			})
 		}),
 		tools.New(tools.Spec{
 			Name: "whatsapp_get_unread", Integration: identity.WhatsApp, Title: "Unread WhatsApp messages",
 			Description: "Unread WhatsApp messages across chats, most recently active chat first. limit is the number of chats; per_chat_limit caps the messages returned for each. Each chat has WhatsApp's unread_count and unread_returned, and incomplete when this Mac stores fewer messages than the count. A chat the owner marked as unread has marked_unread and its latest message instead. Unread counts reset only when the owner opens the chat in WhatsApp. Archived chats are left out unless include_archived is set. " + whatsappSource + " " + whatsappUntrusted,
 			ReadOnly:    true, Idempotent: true,
-		}, func(ctx context.Context, _ tools.Call, in whatsappUnreadInput) (any, error) {
+		}, func(ctx context.Context, call tools.Call, in whatsappUnreadInput) (any, error) {
 			perChat, err := tools.Limit(in.PerChatLimit, 20, 200)
 			if err != nil {
 				return nil, err
@@ -185,7 +191,25 @@ func whatsappTools(d *Deps) []*tools.Tool {
 			params := map[string]any{"per_chat_limit": perChat, "max_text_chars": maxText}
 			set(params, "include_groups", in.IncludeGroups)
 			set(params, "include_archived", in.IncludeArchived)
-			return d.list(ctx, "whatsapp_get_unread", "whatsapp.get_unread", params, in.Page, 20, 100, read)
+			return d.whatsappRead(ctx, call, func() (object, error) {
+				return d.list(ctx, "whatsapp_get_unread", "whatsapp.get_unread", params, in.Page, 20, 100, read)
+			})
 		}),
+		whatsappSendTool(d),
 	}
+}
+
+// whatsappRead runs a read and adds can_send, and send_blocked when the caller
+// can't send. The send state is checked first, so the read is the last bridge call.
+func (d *Deps) whatsappRead(ctx context.Context, call tools.Call, read func() (object, error)) (any, error) {
+	blocked := d.WhatsAppSend.blocked(ctx, call.Client)
+	out, err := read()
+	if err != nil {
+		return nil, err
+	}
+	out["can_send"] = mustJSON(blocked == "")
+	if blocked != "" {
+		out["send_blocked"] = mustJSON(blocked)
+	}
+	return out, nil
 }

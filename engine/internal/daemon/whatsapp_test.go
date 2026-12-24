@@ -105,3 +105,46 @@ func jsonContains(value any, text string) bool {
 	raw, _ := json.Marshal(value)
 	return strings.Contains(string(raw), text)
 }
+
+// sendBridge answers the WhatsApp send ops and records what it was asked to send.
+type sendBridge struct {
+	mu   sync.Mutex
+	sent []map[string]any
+}
+
+func (b *sendBridge) Call(_ context.Context, op string, params any, out any, _ ...native.Option) error {
+	switch op {
+	case "whatsapp.send":
+		b.mu.Lock()
+		b.sent = append(b.sent, params.(map[string]any))
+		b.mu.Unlock()
+		return json.Unmarshal([]byte(`{"status":"accepted_locally","duration_ms":3000,"recorded_locally":true}`), out)
+	case "whatsapp.send_status":
+		return json.Unmarshal([]byte(`{"shortcut":"installed","count":1}`), out)
+	}
+	return json.Unmarshal([]byte(`{}`), out)
+}
+
+func TestWhatsAppSendControlOps(t *testing.T) {
+	bridge := &sendBridge{}
+	_, control := startDaemon(t, supportDir(t), bridge)
+	status := control.mustCall("status", nil)
+	send, _ := status["services"].(map[string]any)["whatsapp_send"].(map[string]any)
+	if send["shortcut"] != "unknown" || send["needs_approval"] != false {
+		t.Fatalf("initial send status = %v", send)
+	}
+	if refreshed := control.mustCall("whatsapp.send_status", map[string]any{"refresh": true}); refreshed["shortcut"] != "installed" {
+		t.Fatalf("refreshed = %v", refreshed)
+	}
+	if result := control.mustCall("whatsapp.send_test", map[string]any{"phone": "+15550100077"}); result["status"] != "accepted_locally" {
+		t.Fatalf("test send = %v", result)
+	}
+	bridge.mu.Lock()
+	defer bridge.mu.Unlock()
+	if len(bridge.sent) != 1 || bridge.sent[0]["phone"] != "+15550100077" || !strings.HasPrefix(bridge.sent[0]["text"].(string), "Footbridge test message") {
+		t.Fatalf("sent = %v", bridge.sent)
+	}
+	if _, failure := control.call("whatsapp.send_test", map[string]any{"phone": "+15550100077"}); failure == nil || failure["code"] != "rate_limited" {
+		t.Fatalf("second test send = %v", failure)
+	}
+}

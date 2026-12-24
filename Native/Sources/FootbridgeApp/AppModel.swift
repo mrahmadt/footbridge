@@ -286,6 +286,25 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - WhatsApp sending
+
+    /// Asks the engine to check the WhatsApp send shortcut now instead of within the minute.
+    func refreshWhatsAppSendShortcut() async {
+        guard let engine, isRunning else { return }
+        struct Params: Encodable { var refresh = true }
+        _ = try? await engine.call("whatsapp.send_status", Params(), as: WhatsAppSendServiceStatus.self)
+        await refreshLive()
+    }
+
+    /// Sends the fixed test message to `phone`. It can take up to two minutes while Shortcuts asks for permission.
+    func sendWhatsAppTest(to phone: String) async throws -> WhatsAppSendResult {
+        guard let engine, isRunning else { throw EngineError.notRunning }
+        struct Params: Encodable { var phone: String }
+        let result = try await engine.call("whatsapp.send_test", Params(phone: phone), as: WhatsAppSendResult.self)
+        await refreshLive()
+        return result
+    }
+
     // MARK: - Clients
 
     func createClient(

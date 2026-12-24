@@ -61,6 +61,7 @@ type Daemon struct {
 	registry *tools.Registry
 	executor *tools.Executor
 	apps     *appAvailability
+	whatsapp *integrations.WhatsAppSend
 	mcp      *mcpserver.Server
 	failures *netpolicy.FailureLimiter
 	bridge   native.Caller
@@ -145,6 +146,7 @@ func Open(opts Options) (*Daemon, error) {
 		return fail(err)
 	}
 	d.registry = tools.NewRegistry()
+	d.whatsapp = integrations.NewWhatsAppSend(d.bridge, opts.Now)
 	integrations.Register(d.registry, integrations.Deps{
 		Bridge:            d.bridge,
 		Now:               opts.Now,
@@ -154,6 +156,7 @@ func Open(opts Options) (*Daemon, error) {
 		UploadLinks:       d,
 		ShareLinks:        d,
 		CurrentLocation:   d.currentLocation,
+		WhatsAppSend:      d.whatsapp,
 	})
 	d.Handle(downloadRoute, http.HandlerFunc(d.serveDownload))
 	d.Handle(uploadRoute, http.HandlerFunc(d.serveUpload))
@@ -164,6 +167,7 @@ func Open(opts Options) (*Daemon, error) {
 	d.failures = netpolicy.NewFailureLimiter(time.Minute, 10, 200, 5*time.Minute)
 	d.registerCoreOps()
 	d.RegisterOp(locationResultOp, d.locationResult)
+	d.registerWhatsAppSendOps()
 	return d, nil
 }
 
