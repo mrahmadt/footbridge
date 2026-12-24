@@ -13,7 +13,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/mrahmadt/footbridge/releases/download/v0.3.1/footbridge-0.3.1-darwin-universal.mcpb",
-      "fileSha256": "84b33e64e765c4f8a2c0658f790fc54d100d37818ff7be725605a8b99a864209",
+      "fileSha256": "01ff3f185df9bcac2bfd98c3dc9a3b5fe1fff37f54675948cc2c2e92803d2b9f",
       "transport": {
         "type": "stdio"
       },
