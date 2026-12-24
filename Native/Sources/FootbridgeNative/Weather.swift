@@ -10,29 +10,68 @@ public enum WeatherOps {
     static let recordSeparator = "\n--footbridge-weather-record--\n"
     static let attributionURL = "https://weather-data.apple.com/legal-attribution.html"
 
+    /// A setup check that takes longer than this waited for a Shortcuts prompt.
+    /// Normal runs measured 2 to 6 seconds.
+    static let checkSeconds: TimeInterval = 8
+    /// How long setup pauses before its checks. Each run looks the place up, and Apple's
+    /// location service refuses after about five quick lookups until about a minute passes.
+    public static let checkDelay: TimeInterval = 60
+
+    /// The result of permission setup.
+    public enum SetupOutcome: Equatable {
+        /// Every weather action ran without waiting for approval.
+        case ready
+        /// These actions failed to run.
+        case failed([String])
+        /// Shortcuts asked again for these actions, so their approval wasn't saved.
+        case needsApproval([String])
+    }
+
     /// Runs every weather action once after installation so Shortcuts can ask for
-    /// its per-action authorization while the owner is present.
-    public static func prepareShortcutAuthorization() -> [String] {
-        return prepareShortcutAuthorization { kind, input in
+    /// its per-action approval while the owner is present, then checks the approvals were saved.
+    /// `checking` is called when the runs are done and the checks are about to start.
+    public static func prepareShortcutAuthorization(checking: () -> Void = {}) -> SetupOutcome {
+        return prepareShortcutAuthorization(checking: checking, wait: { Thread.sleep(forTimeInterval: $0) }) { kind, input in
             _ = try fetch(kind: kind, input)
         }
     }
 
-    static func prepareShortcutAuthorization(_ run: (String, Params) throws -> Void) -> [String] {
-        var failed: [String] = []
-        for kind in ["current", "daily", "hourly"] {
+    /// Runs each weather action, pauses for `checkDelay`, then runs each again with a short timeout.
+    /// If the owner chose Allow Once, the check waits for another prompt, so a slow or timed-out
+    /// check means the approval wasn't saved. Every action is checked: a prompt answered quickly
+    /// can't be told apart from a normal run by its time.
+    static func prepareShortcutAuthorization(now: () -> Date = Date.init, checking: () -> Void = {}, wait: (TimeInterval) -> Void,
+                                             _ run: (String, Params) throws -> Void) -> SetupOutcome {
+        func timed(_ kind: String, timeout: Int) -> (error: BridgeError?, seconds: TimeInterval) {
+            let start = now()
             do {
                 try run(kind, Params([
                     "city": "Cupertino",
                     "state": "California",
                     "country": "United States",
-                    "timeout_seconds": 60,
+                    "timeout_seconds": timeout,
                 ]))
+                return (nil, now().timeIntervalSince(start))
             } catch {
+                return (error as? BridgeError ?? BridgeError("shortcut_failed", "the weather action failed"), now().timeIntervalSince(start))
+            }
+        }
+        let kinds = ["current", "daily", "hourly"]
+        var failed = kinds.filter { timed($0, timeout: 60).error != nil }
+        guard failed.isEmpty else { return .failed(failed) }
+        checking()
+        wait(checkDelay)
+        var unsaved: [String] = []
+        for kind in kinds {
+            let (error, seconds) = timed(kind, timeout: 20)
+            if error?.code == "timeout" || (error == nil && seconds > checkSeconds) {
+                unsaved.append(kind)
+            } else if error != nil {
                 failed.append(kind)
             }
         }
-        return failed
+        if !unsaved.isEmpty { return .needsApproval(unsaved) }
+        return failed.isEmpty ? .ready : .failed(failed)
     }
 
     /// weather.current {city, state?, country, timeout_seconds?}
@@ -136,7 +175,9 @@ public enum WeatherOps {
         let result = try ShortcutsCLI.run(
             ["run", shortcutName, "--input-path", input.path, "--output-path", output.path], timeout: timeout)
         // Weather operations only read data, so a run that misses the deadline is reported as a timeout.
-        if result.timedOut { throw BridgeError("timeout", "Shortcuts did not finish within \(Int(timeout)) seconds") }
+        if result.timedOut {
+            throw BridgeError("timeout", "Shortcuts did not finish within \(Int(timeout)) seconds. It may be waiting for approval on this Mac: the owner can choose Run Permission Setup in Footbridge Settings › Integrations › Weather, then Always Allow.")
+        }
         guard result.status == 0 else { throw failure(result.error) }
 
         guard let data = ShortcutsCLI.outputFile(in: work, maxBytes: 4_000_000) else { throw unexpectedOutput() }

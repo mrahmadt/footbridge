@@ -95,20 +95,60 @@ final class WeatherOpsTests: XCTestCase {
         }
     }
 
-    func testAuthorizationSetupRunsEachWeatherActionAndContinuesAfterFailure() {
+    func testAuthorizationSetupRunsEachWeatherActionAndSkipsChecksAfterFailure() {
         var calls: [(String, [String: Any])] = []
-        let failed = WeatherOps.prepareShortcutAuthorization { kind, params in
+        var checked = false
+        let outcome = WeatherOps.prepareShortcutAuthorization(checking: { checked = true }, wait: { _ in XCTFail("no checks after a failure") }) { kind, params in
             calls.append((kind, params.raw))
             if kind == "daily" { throw BridgeError("timeout", "timed out") }
         }
 
         XCTAssertEqual(calls.map(\.0), ["current", "daily", "hourly"])
-        XCTAssertEqual(failed, ["daily"])
+        XCTAssertEqual(outcome, .failed(["daily"]))
+        XCTAssertFalse(checked)
         for (_, params) in calls {
             XCTAssertEqual(params["city"] as? String, "Cupertino")
             XCTAssertEqual(params["state"] as? String, "California")
             XCTAssertEqual(params["country"] as? String, "United States")
             XCTAssertEqual(params["timeout_seconds"] as? Int, 60)
         }
+    }
+
+    /// Runs setup on a fake clock. `check` gives each action's check time in seconds, or an error; other checks take 2 seconds.
+    private func setup(check: [String: Result<Double, BridgeError>] = [:]) -> (WeatherOps.SetupOutcome, [String]) {
+        var clock = Date(timeIntervalSince1970: 0)
+        var runs: [String] = []
+        let outcome = WeatherOps.prepareShortcutAuthorization(now: { clock }, checking: { runs.append("checking") },
+                                                              wait: { runs.append("wait \(Int($0))s"); clock += $0 }) { kind, params in
+            let again = runs.contains(kind)
+            runs.append(again ? "\(kind) check \(params.raw["timeout_seconds"] as? Int ?? 0)s" : kind)
+            if again {
+                switch check[kind] ?? .success(2) {
+                case .success(let seconds): clock += seconds
+                case .failure(let error): clock += 1; throw error
+                }
+            } else {
+                clock += 12
+            }
+        }
+        return (outcome, runs)
+    }
+
+    func testSetupChecksEveryActionAfterTheLocationLimitClears() {
+        let (outcome, runs) = setup()
+        XCTAssertEqual(outcome, .ready)
+        XCTAssertEqual(runs, ["current", "daily", "hourly", "checking", "wait 60s",
+                              "current check 20s", "daily check 20s", "hourly check 20s"])
+        XCTAssertEqual(setup(check: ["hourly": .success(6)]).0, .ready, "a normal slow run")
+    }
+
+    func testCheckThatWaitsAgainMeansTheApprovalWasNotSaved() {
+        XCTAssertEqual(setup(check: ["current": .success(9)]).0, .needsApproval(["current"]))
+        XCTAssertEqual(setup(check: ["daily": .failure(BridgeError("timeout", "timed out"))]).0, .needsApproval(["daily"]))
+    }
+
+    func testCheckThatFailsQuicklyIsReportedAsFailed() {
+        let limited = BridgeError("rate_limited", "Apple's location service is limiting requests")
+        XCTAssertEqual(setup(check: ["hourly": .failure(limited)]).0, .failed(["hourly"]))
     }
 }
