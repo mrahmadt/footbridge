@@ -5,7 +5,7 @@ Footbridge is a macOS menu-bar app that runs an MCP server. An agent cannot fini
 Requirements: an Apple silicon or Intel Mac running macOS 14 or later.
 
 1. **User:** download `Footbridge-<version>-universal.dmg` from https://github.com/mrahmadt/footbridge/releases/latest, open it, drag **Footbridge** to **Applications**, and open Footbridge. It lives in the menu bar and must keep running.
-2. **User:** in Footbridge, open **Settings > Permissions** and allow only the apps you need. To read Mail or Messages, grant the matching folder on macOS 27.3 or later, or Full Disk Access on earlier versions. Sending and other changes need Automation. Calendar, Reminders, Contacts, and Location have their own prompts.
+2. **User:** in Footbridge, open **Settings > Permissions** and allow only the apps you need. To read Mail or Messages, grant the matching folder on macOS 27.3 or later, or Full Disk Access on earlier versions. WhatsApp needs WhatsApp for Mac signed in on this Mac; when macOS asks whether Footbridge may access data from other apps, allow it. Sending and other changes need Automation. Calendar, Reminders, Contacts, and Location have their own prompts.
 3. **User:** in **Settings > Clients**, choose **New Client...**, name it after the agent, switch on only the apps that agent may use, and copy the key. The key is shown once.
 4. Add this server to the agent's MCP configuration. Use the key from step 3, and do not echo it back or write it into the repository.
 

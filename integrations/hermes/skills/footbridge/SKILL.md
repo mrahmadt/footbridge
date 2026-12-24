@@ -1,12 +1,12 @@
 ---
 name: footbridge
-description: Use Apple Messages, Notes, Reminders, iCloud Drive and more on a Mac
+description: Use Apple Messages, WhatsApp, Notes, Reminders, iCloud Drive and more on a Mac
 version: 0.3.0
 author: The Footbridge Authors
 license: Apache-2.0
 platforms: [macos]
 metadata:
-  tags: "macos, apple, messages, sms, icloud-drive, reminders, notes, mail, calendar, contacts, maps"
+  tags: "macos, apple, messages, sms, whatsapp, icloud-drive, reminders, notes, mail, calendar, contacts, maps"
 required_environment_variables:
   - name: FOOTBRIDGE_API_KEY
     prompt: Footbridge API key
@@ -16,17 +16,18 @@ required_environment_variables:
 
 # Footbridge
 
-Footbridge is a Mac menu-bar app that exposes the Apple apps on this Mac as MCP tools. This plugin connects Hermes to it.
+Footbridge is a Mac menu-bar app that exposes the Apple apps on this Mac, and WhatsApp for Mac, as MCP tools. This plugin connects Hermes to it.
 
 ## When to Use
 
-The user asks about, or wants to change, anything in their Apple apps: texts and iMessages, iCloud Drive files, reminders, notes, mail, calendar events, contacts, shortcuts, places and directions, their location, or the weather.
+The user asks about, or wants to change, anything in their Apple apps or WhatsApp: texts and iMessages, WhatsApp chats and unread messages, iCloud Drive files, reminders, notes, mail, calendar events, contacts, shortcuts, places and directions, their location, or the weather.
 
 ## Quick Reference
 
 | Need | Tools |
 |---|---|
 | Texts and iMessages (SMS, iMessage, RCS) | `messages_search_chats`, `messages_get_chat`, `messages_search_messages`, `messages_send_messages` |
+| WhatsApp | `whatsapp_get_unread`, `whatsapp_search_chats`, `whatsapp_get_chat` (`unread_only` for one chat), `whatsapp_search_messages`, `whatsapp_get_attachment`, `whatsapp_send_message` |
 | iCloud Drive files | `icloud_drive_list_items`, `icloud_drive_search_files`, `icloud_drive_read_file`, `icloud_drive_download_file`; changes need Allow changes |
 | Reminders | `reminders_search_reminders`, `reminders_create_reminder`, `reminders_complete_reminder`, `reminders_list_lists` |
 | Notes | `notes_search_notes`, `notes_read_note`, `notes_write_note` |
@@ -55,9 +56,11 @@ Every tool's full input schema comes from the MCP tool list. Check it instead of
 - `outcome_unknown` and `timeout` on a write mean the change may or may not have happened. Check the app's state before trying again. Never retry a send automatically.
 - `accepted_locally` for a message means Messages accepted it, not that it was delivered. Read the chat later to see delivery status.
 - SMS needs an iPhone with Text Message Forwarding turned on for this Mac. iMessage needs Messages signed in to an Apple Account.
+- WhatsApp needs WhatsApp for Mac signed in on this Mac. Reading a WhatsApp chat doesn't mark it as read. Read results include `can_send`; when it is `false`, `send_blocked` says why, so tell the user instead of trying to send. Voice messages come back as transcripts marked with 🎤.
+- `unsupported_schema` from a WhatsApp tool means a WhatsApp update changed its data format. Tell the user to update Footbridge; do not retry.
 - iCloud Drive covers only the folders the user chose, and is read-only until Allow changes is on for this client.
 - Deleting a reminder or cancelling an event is permanent. Deleted mail and files go to Trash, and deleted notes go to Recently Deleted.
 
 ## Verification
 
-After a write, read the item back (`reminders_search_reminders`, `notes_read_note`, `calendar_search_events`, `messages_get_chat`) and tell the user what you found.
+After a write, read the item back (`reminders_search_reminders`, `notes_read_note`, `calendar_search_events`, `messages_get_chat`, `whatsapp_get_chat`) and tell the user what you found.

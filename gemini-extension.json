@@ -1,7 +1,7 @@
 {
   "name": "footbridge",
   "version": "0.3.0",
-  "description": "Mac MCP server for SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts and more.",
+  "description": "Mac MCP server for SMS/Messages, WhatsApp, iCloud Drive, Reminders, Notes, Mail, Calendar and more.",
   "mcpServers": {
     "footbridge": {
       "command": "/Applications/Footbridge.app/Contents/Helpers/footbridge-engine",

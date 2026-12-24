@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "footbridge",
   "version": "0.3.0",
-  "description": "Connect Hermes to the Footbridge Mac app: SMS/Messages, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location and Weather, with per-client access control.",
+  "description": "Connect Hermes to the Footbridge Mac app: SMS/Messages, WhatsApp, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location and Weather, with per-client access control.",
   "author": {
     "name": "The Footbridge Authors",
     "url": "https://github.com/mrahmadt/footbridge"
@@ -15,6 +15,7 @@
     "apple",
     "messages",
     "sms",
+    "whatsapp",
     "icloud-drive",
     "reminders",
     "notes",
