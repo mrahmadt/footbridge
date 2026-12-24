@@ -98,6 +98,14 @@ final class ScriptingInputTests: XCTestCase {
     }
 }
 
+final class RemindersOpenScriptTests: XCTestCase {
+    func testOpenScopesReminderLookupToItsList() {
+        XCTAssertTrue(RemindersOps.openScript.contains("app.lists.byId(input.list_id)"))
+        XCTAssertTrue(RemindersOps.openScript.contains("list.reminders.byId"))
+        XCTAssertFalse(RemindersOps.openScript.contains("app.reminders.byId"))
+    }
+}
+
 final class BridgeErrorTests: XCTestCase {
     func testFolderAccessErrorNamesTheProtectedFolder() {
         let library = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library")

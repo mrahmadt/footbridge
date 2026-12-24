@@ -1,7 +1,7 @@
 ---
 name: footbridge
 description: Connect OpenClaw to the Footbridge Mac app for SMS/Messages, WhatsApp, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps and Weather.
-version: 0.3.0
+version: 0.3.1
 metadata:
   openclaw:
     os: ["macos"]

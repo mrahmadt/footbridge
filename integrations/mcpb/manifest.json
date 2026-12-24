@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "footbridge",
   "display_name": "Footbridge",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Mac MCP server for SMS/Messages, WhatsApp, iCloud Drive, Reminders, Notes, Mail, Calendar and more.",
   "long_description": "Footbridge is a macOS menu-bar app that gives AI assistants access to the Apple apps on your Mac and to WhatsApp: Messages (SMS and iMessage), WhatsApp, iCloud Drive, Reminders, Notes, Mail, Calendar, Contacts, Shortcuts, Maps, Location, and Weather. This bundle contains the small relay that connects your assistant to the Footbridge app. You need the Footbridge app installed and running, and an API key from Settings > Clients. Each client gets its own key and only the apps you switch on for it.",
   "author": {

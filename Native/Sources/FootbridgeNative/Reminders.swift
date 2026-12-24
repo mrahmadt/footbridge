@@ -320,7 +320,8 @@ public enum RemindersOps {
     static let openScript = """
     function main(input) {
       const app = Application("Reminders");
-      const r = app.reminders.byId("x-apple-reminder://" + input.id);
+      const list = app.lists.byId(input.list_id);
+      const r = list.reminders.byId("x-apple-reminder://" + input.id);
       r.show();
       app.activate();
       return {shown: true};
@@ -330,7 +331,13 @@ public enum RemindersOps {
     public static func open(_ p: Params) throws -> Any? {
         try EK.requireAccess(.reminder)
         let r = try reminder(p.requiredString("reminder_id"))
-        _ = try Scripting.run(openScript, params: ["id": r.calendarItemIdentifier], timeout: 20, app: "Reminders")
+        guard let listID = r.calendar?.calendarIdentifier else {
+            throw BridgeError.notFound("reminder list")
+        }
+        _ = try Scripting.run(openScript,
+                              params: ["id": r.calendarItemIdentifier, "list_id": listID],
+                              timeout: 20,
+                              app: "Reminders")
         return ["opened": true] as JSONObject
     }
 }

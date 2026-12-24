@@ -1,7 +1,7 @@
 ---
 name: footbridge
 description: Use Apple Messages, WhatsApp, Notes, Reminders, iCloud Drive and more on a Mac
-version: 0.3.0
+version: 0.3.1
 author: The Footbridge Authors
 license: Apache-2.0
 platforms: [macos]
