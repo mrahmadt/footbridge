@@ -75,6 +75,7 @@ let syncOps: [String: SyncOp] = [
     "whatsapp.get_chat": WhatsAppOps.getChat,
     "whatsapp.search_messages": WhatsAppOps.searchMessages,
     "whatsapp.get_unread": WhatsAppOps.getUnread,
+    "whatsapp.since": WhatsAppOps.since,
     "permissions.status": PermissionsOps.status,
     "files.describe": FilesOps.describe,
     "weather.current": WeatherOps.current,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -119,7 +120,7 @@ func normalizeFilter(integration identity.Integration, f Filter) (Filter, error)
 	switch integration {
 	case identity.Mail:
 		if len(f.ChatIDs) > 0 {
-			return out, daemon.Invalid("chat_ids applies only to Messages subscriptions")
+			return out, daemon.Invalid("chat_ids applies only to Messages and WhatsApp subscriptions")
 		}
 		if out.AccountIDs, err = clean(f.AccountIDs, "account_ids"); err != nil {
 			return out, err
@@ -127,7 +128,7 @@ func normalizeFilter(integration identity.Integration, f Filter) (Filter, error)
 		if out.Mailboxes, err = clean(f.Mailboxes, "mailboxes"); err != nil {
 			return out, err
 		}
-	case identity.Messages:
+	case identity.Messages, identity.WhatsApp:
 		if len(f.AccountIDs) > 0 || len(f.Mailboxes) > 0 {
 			return out, daemon.Invalid("account_ids and mailboxes apply only to Mail subscriptions")
 		}
@@ -212,8 +213,8 @@ func (s *Service) opCreate(ctx context.Context, raw json.RawMessage) (any, error
 	if err := daemon.Decode(raw, &in); err != nil {
 		return nil, err
 	}
-	if in.Integration != identity.Mail && in.Integration != identity.Messages {
-		return nil, daemon.Invalid("webhooks are available for mail and messages")
+	if !slices.Contains(sourceIntegrations, in.Integration) {
+		return nil, daemon.Invalid(unsupportedIntegration)
 	}
 	if !s.sealer.Unlocked() {
 		return nil, toControl(seal.ErrLocked)

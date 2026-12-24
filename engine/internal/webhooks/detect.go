@@ -110,6 +110,31 @@ type messagesPage struct {
 	Max   int64         `json:"max_rowid"`
 }
 
+// whatsappItem is one row from whatsapp.since. The bridge returns only
+// incoming messages from chats the WhatsApp tools can read.
+type whatsappItem struct {
+	RowID     int64           `json:"rowid"`
+	MessageID string          `json:"message_id"`
+	StanzaID  *string         `json:"stanza_id"`
+	ChatID    *string         `json:"chat_id"`
+	ChatName  *string         `json:"chat_name"`
+	IsGroup   bool            `json:"is_group"`
+	Date      *string         `json:"date"`
+	IsFromMe  bool            `json:"is_from_me"`
+	Sender    *WhatsAppSender `json:"sender"`
+	Kind      string          `json:"kind"`
+}
+
+type whatsappPage struct {
+	Items []whatsappItem `json:"items"`
+	Max   int64          `json:"max_rowid"`
+}
+
+// whatsappContainer is WhatsApp for Mac's shared group container.
+func whatsappContainer(home string) string {
+	return filepath.Join(home, "Library", "Group Containers", "group.net.whatsapp.WhatsApp.shared")
+}
+
 func errorCode(err error) string {
 	var te *tools.Error
 	switch {
@@ -154,6 +179,20 @@ func (s *Service) fetch(ctx context.Context, integration identity.Integration, a
 		out := make([]candidate, 0, len(page.Items))
 		for _, item := range page.Items {
 			out = append(out, messageCandidate(item))
+		}
+		return out, page.Max, nil
+	case identity.WhatsApp:
+		params := map[string]any{"after_rowid": after, "limit": pageSize, "max_text": 1}
+		if checkpointOnly {
+			params["checkpoint_only"] = true
+		}
+		var page whatsappPage
+		if err := s.bridge.Call(ctx, "whatsapp.since", params, &page, opts...); err != nil {
+			return nil, 0, err
+		}
+		out := make([]candidate, 0, len(page.Items))
+		for _, item := range page.Items {
+			out = append(out, whatsappCandidate(item))
 		}
 		return out, page.Max, nil
 	}
@@ -267,6 +306,48 @@ func messageCandidate(item messageItem) candidate {
 	return c
 }
 
+// whatsappCandidate keys an event by chat and stanza ID, which stay the same
+// if WhatsApp rebuilds its database; stanza IDs alone repeat across chats.
+func whatsappCandidate(item whatsappItem) candidate {
+	c := candidate{row: item.RowID, chatID: deref(item.ChatID)}
+	if c.chatID == "" {
+		c.incomplete = true
+	}
+	if item.IsFromMe {
+		c.skip = skipFromMe
+	}
+	c.occurredAt = parseTime(item.Date)
+	stanza := deref(item.StanzaID)
+	c.key = "whatsapp|" + c.chatID + "|" + stanza
+	if stanza == "" || c.chatID == "" {
+		c.key = "whatsapp|row|" + strconv.FormatInt(item.RowID, 10)
+	}
+	var sender *WhatsAppSender
+	if item.Sender != nil {
+		sender = &WhatsAppSender{Name: nonEmpty(item.Sender.Name), Phone: nonEmpty(item.Sender.Phone)}
+	}
+	messageID := item.MessageID
+	if messageID == "" {
+		messageID = strconv.FormatInt(item.RowID, 10)
+	}
+	kind := item.Kind
+	if kind == "" {
+		kind = "other"
+	}
+	data := WhatsAppData{
+		MessageID: messageID,
+		ChatID:    c.chatID,
+		ChatName:  nonEmpty(item.ChatName),
+		IsGroup:   item.IsGroup,
+		Sender:    sender,
+		Kind:      kind,
+		BodyState: BodyNotRequested,
+	}
+	raw, _ := json.Marshal(data)
+	c.detail = eventDetail{OccurredAt: c.occurredAt, ChatID: c.chatID, Data: raw, MessageRowID: item.RowID, StanzaID: stanza}
+	return c
+}
+
 // matches reports whether a subscription filter accepts an event.
 func (f Filter) matches(integration identity.Integration, accountID, mailbox, chatID string) bool {
 	switch integration {
@@ -277,7 +358,7 @@ func (f Filter) matches(integration identity.Integration, accountID, mailbox, ch
 		if len(f.Mailboxes) > 0 && !containsFold(f.Mailboxes, mailbox) {
 			return false
 		}
-	case identity.Messages:
+	case identity.Messages, identity.WhatsApp:
 		if len(f.ChatIDs) > 0 {
 			for _, id := range f.ChatIDs {
 				if id == chatID {
@@ -565,8 +646,11 @@ func (s *Service) buildCapture(integration identity.Integration, subs []Subscrip
 }
 
 func eventType(integration identity.Integration) string {
-	if integration == identity.Mail {
+	switch integration {
+	case identity.Mail:
 		return TypeMailReceived
+	case identity.WhatsApp:
+		return TypeWhatsAppReceived
 	}
 	return TypeMessagesReceived
 }
@@ -635,6 +719,9 @@ func fileProbe(home string) func(identity.Integration) (string, bool) {
 		switch integration {
 		case identity.Messages:
 			base := filepath.Join(home, "Library", "Messages", "chat.db")
+			paths = []string{base, base + "-wal"}
+		case identity.WhatsApp:
+			base := filepath.Join(whatsappContainer(home), "ChatStorage.sqlite")
 			paths = []string{base, base + "-wal"}
 		case identity.Mail:
 			matches, err := filepath.Glob(filepath.Join(home, "Library", "Mail", "V*", "MailData", "Envelope Index*"))

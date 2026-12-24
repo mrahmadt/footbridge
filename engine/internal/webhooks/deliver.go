@@ -329,6 +329,8 @@ func (s *Service) buildPayload(ctx context.Context, d *Delivery, sub Subscriptio
 		text, truncated, state, err = integrations.MailBodyText(bodyCtx, s.bridge, detail.MailRowID, maxBodyChars)
 	case identity.Messages:
 		text, truncated, state, err = integrations.MessageBodyText(bodyCtx, s.bridge, detail.MessageRowID, detail.MessageGUID, maxBodyChars)
+	case identity.WhatsApp:
+		text, truncated, state, err = integrations.WhatsAppBodyText(bodyCtx, s.bridge, detail.MessageRowID, detail.ChatID, detail.StanzaID, maxBodyChars)
 	}
 	if ctx.Err() != nil {
 		return Payload{}, false

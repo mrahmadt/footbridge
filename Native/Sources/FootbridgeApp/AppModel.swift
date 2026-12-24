@@ -578,6 +578,18 @@ final class AppModel: ObservableObject {
         clients.filter { $0.active && $0.isGranted(source.integration) }
     }
 
+    /// Sources new subscriptions can use: WhatsApp only while WhatsApp for Mac is installed.
+    var webhookCreatableSources: [WebhookSource] {
+        WebhookSource.allCases.filter { isAvailable($0.integration) }
+    }
+
+    /// Sources shown in Settings. A source whose app was removed stays visible while it has subscriptions.
+    var webhookSources: [WebhookSource] {
+        WebhookSource.allCases.filter { source in
+            isAvailable(source.integration) || webhooks.contains { $0.integration == source }
+        }
+    }
+
     func client(withID id: String) -> ClientInfo? {
         clients.first { $0.id == id }
     }

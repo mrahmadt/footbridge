@@ -83,3 +83,40 @@ func MessageBodyText(ctx context.Context, bridge native.Caller, rowID int64, gui
 	text, truncated := truncateRunes(item.Text, maxChars)
 	return text, truncated || item.TextTruncated, BodyAvailable, nil
 }
+
+// WhatsAppBodyText returns the text of one WhatsApp message identified by its
+// database row, chat and stanza ID. When the row no longer matches, or its
+// chat is now hidden, locked or removed, the body is BodyUnavailable. Voice
+// messages return their 🎤 placeholder; media without a caption is empty.
+func WhatsAppBodyText(ctx context.Context, bridge native.Caller, rowID int64, chatID, stanzaID string, maxChars int) (string, bool, BodyState, error) {
+	var out struct {
+		Items []struct {
+			RowID         int64   `json:"rowid"`
+			ChatID        string  `json:"chat_id"`
+			StanzaID      *string `json:"stanza_id"`
+			Text          *string `json:"text"`
+			TextTruncated bool    `json:"text_truncated"`
+		} `json:"items"`
+	}
+	params := map[string]any{"after_rowid": rowID - 1, "limit": 1, "max_text": maxChars}
+	if err := bridge.Call(ctx, "whatsapp.since", params, &out, native.WithTimeout(30*time.Second)); err != nil {
+		return "", false, "", err
+	}
+	if len(out.Items) != 1 {
+		return "", false, BodyUnavailable, nil
+	}
+	item := out.Items[0]
+	stanza := ""
+	if item.StanzaID != nil {
+		stanza = *item.StanzaID
+	}
+	if item.RowID != rowID || item.ChatID != chatID || stanza != stanzaID {
+		return "", false, BodyUnavailable, nil
+	}
+	text := ""
+	if item.Text != nil {
+		text = *item.Text
+	}
+	text, truncated := truncateRunes(text, maxChars)
+	return text, truncated || item.TextTruncated, BodyAvailable, nil
+}

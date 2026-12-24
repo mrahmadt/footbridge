@@ -64,6 +64,25 @@ type MessagesData struct {
 	Body             *Body   `json:"body"`
 }
 
+// WhatsAppData is the data object of a whatsapp.message.received event.
+type WhatsAppData struct {
+	MessageID string          `json:"message_id"`
+	ChatID    string          `json:"chat_id"`
+	ChatName  *string         `json:"chat_name"`
+	IsGroup   bool            `json:"is_group"`
+	Sender    *WhatsAppSender `json:"sender"`
+	Kind      string          `json:"kind"`
+	BodyState string          `json:"body_state"`
+	Body      *Body           `json:"body"`
+}
+
+// WhatsAppSender is the sender of a WhatsApp message as WhatsApp for Mac
+// stores it. Either field can be null.
+type WhatsAppSender struct {
+	Name  *string `json:"name"`
+	Phone *string `json:"phone"`
+}
+
 // TestData is the data object of a webhook.test event.
 type TestData struct {
 	Message string `json:"message"`

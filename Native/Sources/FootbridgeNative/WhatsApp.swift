@@ -416,11 +416,16 @@ public enum WhatsAppOps {
 
     // MARK: Messages
 
-    static let messageSelect = """
+    static let messageColumns = """
         SELECT m.Z_PK, m.ZISFROMME, m.ZMESSAGETYPE, m.ZMESSAGEDATE, m.ZTEXT,
                mi.ZVCARDSTRING, mi.ZTITLE, mi.ZMEDIALOCALPATH, mi.ZFILESIZE, mi.ZMOVIEDURATION, mi.ZLATITUDE, mi.ZLONGITUDE,
                gm.ZMEMBERJID, COALESCE(NULLIF(gm.ZCONTACTNAME, ''), NULLIF(gm.ZFIRSTNAME, '')),
                c.ZCONTACTJID, c.ZPARTNERNAME, c.ZSESSIONTYPE
+        """
+
+    static let messageSelect = messageColumns + "\n" + messageTables
+
+    static let messageTables = """
         FROM ZWAMESSAGE m
         JOIN ZWACHATSESSION c ON c.Z_PK = m.ZCHATSESSION
         LEFT JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM
@@ -754,5 +759,30 @@ public enum WhatsAppOps {
         }
         return ["items": items, "has_more": more, "unread_chats": total, "order": "most_recent_chat_first",
                 "warnings": collector.warnings] as JSONObject
+    }
+
+    /// whatsapp.since {after_rowid, limit?, checkpoint_only?, max_text?}: incoming messages above a row, oldest first, for webhooks.
+    /// It returns only what get_unread can return: messages you sent, system messages, unmapped types with no text or file,
+    /// and messages in hidden, locked, removed or unsupported chats are left out. max_rowid covers every row, so a caller's
+    /// checkpoint can move past rows that were left out.
+    public static func since(_ p: Params) throws -> Any? {
+        let store = try open()
+        let after = try p.int("after_rowid") ?? 0
+        let limit = min(max(try p.int("limit") ?? 200, 1), 500)
+        let maxRow = try store.db.query("SELECT IFNULL(MAX(Z_PK), 0) FROM ZWAMESSAGE") { $0.int(0) }.first ?? 0
+        if try p.bool("checkpoint_only") == true { return ["items": [JSONObject](), "max_rowid": maxRow] as JSONObject }
+        let maxText = min(max(try p.int("max_text") ?? 20_000, 1), 100_000)
+        // The stanza ID identifies a message across database rebuilds. Without it, callers fall back to the row.
+        let stanza = try store.db.columns("ZWAMESSAGE").contains("ZSTANZAID") ? "m.ZSTANZAID" : "NULL"
+        let collector = Collector()
+        let items = try store.db.query(messageColumns + ", " + stanza + "\n" + messageTables + " WHERE m.Z_PK > ? AND " + visibleChat +
+                                       " AND " + content + " AND " + countable + " ORDER BY m.Z_PK ASC LIMIT ?", [after, limit]) { r -> JSONObject in
+            var item = message(r, store, maxText: maxText, includeChat: true, collector)
+            item["rowid"] = r.int(0)
+            item["stanza_id"] = r.text(17)?.nilIfEmpty
+            item["is_group"] = r.int(16) == 1
+            return item
+        }
+        return ["items": items, "max_rowid": maxRow] as JSONObject
     }
 }

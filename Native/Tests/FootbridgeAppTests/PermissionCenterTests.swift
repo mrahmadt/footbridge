@@ -73,15 +73,17 @@ final class PermissionCenterTests: XCTestCase {
         XCTAssertEqual(PermissionCenter.whatsAppDataStatus(home: home, installed: true), .granted)
     }
 
-    func testOnlyActiveWebhookSourcesNeedFolderAccess() {
+    func testOnlyActiveWebhookSourcesNeedAccess() {
         let idle = WebhookSourceStatus(active: false, baselined: false, captured: 0, skipped: [:], gaps: [])
         var status = WebhookServiceStatus(locked: false, subscriptions: 1, pending: 0, inFlight: 0, failed: 0,
-                                          backpressure: false, sources: ["mail": idle, "messages": idle])
+                                          backpressure: false, sources: ["mail": idle, "messages": idle, "whatsapp": idle])
         status.sources["mail"]?.active = true
-        let permissions: [PermissionKind: PermissionStatus] = [.mailFolder: .granted, .messagesFolder: .notGrantedInSettings]
-        XCTAssertTrue(status.missingFolders(permissions).isEmpty)
+        let permissions: [PermissionKind: PermissionStatus] = [.mailFolder: .granted, .messagesFolder: .notGrantedInSettings,
+                                                               .whatsappData: .notGrantedInSettings]
+        XCTAssertTrue(status.missingAccess(permissions).isEmpty)
         status.sources["messages"]?.active = true
-        XCTAssertEqual(status.missingFolders(permissions), [.messages])
+        status.sources["whatsapp"]?.active = true
+        XCTAssertEqual(status.missingAccess(permissions), [.messages, .whatsapp])
     }
 
     @MainActor

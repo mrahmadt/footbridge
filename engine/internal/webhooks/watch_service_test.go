@@ -19,6 +19,7 @@ func fileSourceHarness(t *testing.T, interval time.Duration) (*harness, map[iden
 	paths := map[identity.Integration]string{
 		identity.Messages: filepath.Join(home, "Library", "Messages", "chat.db"),
 		identity.Mail:     filepath.Join(home, "Library", "Mail", "V10", "MailData", "Envelope Index"),
+		identity.WhatsApp: filepath.Join(whatsappContainer(home), "ChatStorage.sqlite"),
 	}
 	for _, path := range paths {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -94,7 +95,7 @@ func sourceCalls(h *harness, integration identity.Integration) int {
 }
 
 func TestFileEventsWakeDetection(t *testing.T) {
-	for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+	for _, integration := range sourceIntegrations {
 		t.Run(string(integration), func(t *testing.T) {
 			// A long fallback interval proves this delivery came from the file event.
 			h, paths := fileSourceHarness(t, time.Hour)
@@ -109,9 +110,12 @@ func TestFileEventsWakeDetection(t *testing.T) {
 			awaitSourceReady(t, h, integration, started)
 
 			now := time.Now()
-			if integration == identity.Mail {
+			switch integration {
+			case identity.Mail:
 				h.src.addMail(inboxMail(now, "sender@example.invalid", "New", "fixture-mail"))
-			} else {
+			case identity.WhatsApp:
+				h.src.addWhatsApp(waMessage("15550100001@s.whatsapp.net", "Sam Rivera", "fixture-stanza", now, "text", "New"))
+			default:
 				h.src.addMessage(wireMessage{messageItem: messageItem{
 					RowID: 1, MessageID: str("fixture-message"), ChatID: str("fixture-chat"), Date: stamp(now),
 				}})

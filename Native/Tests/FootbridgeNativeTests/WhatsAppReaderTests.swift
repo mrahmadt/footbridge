@@ -167,6 +167,42 @@ final class WhatsAppReaderTests: XCTestCase {
         XCTAssertNil(direct["warnings"] ?? nil)
     }
 
+    func testSinceReturnsIncomingMessagesFromVisibleChatsInRowOrder() throws {
+        fixture.exec("ALTER TABLE ZWAMESSAGE ADD COLUMN ZSTANZAID TEXT; UPDATE ZWAMESSAGE SET ZSTANZAID = 'ST' || Z_PK;")
+        let page = obj(try WhatsAppOps.since(params(["after_rowid": 0, "limit": 500])))
+        XCTAssertEqual(page["max_rowid"] as? Int64, 50)
+        let all = page["items"] as? [JSONObject] ?? []
+        // Sent (2), system (4, 17), unmapped without text or a file (12), and hidden, locked, removed and unsupported chats (30-35) are left out.
+        XCTAssertEqual(all.compactMap { $0["rowid"] as? Int64 }, [1, 3, 5, 10, 11, 13, 14, 15, 16, 20, 40, 50])
+
+        let first = all[0]
+        XCTAssertEqual(first["message_id"] as? String, "1")
+        XCTAssertEqual(first["stanza_id"] as? String, "ST1")
+        XCTAssertEqual(first["chat_id"] as? String, "15550100001@s.whatsapp.net")
+        XCTAssertEqual(first["chat_name"] as? String, "Sam Rivera")
+        XCTAssertEqual(first["is_group"] as? Bool, false)
+        XCTAssertEqual(obj(first["sender"])["phone"] as? String, "+15550100001")
+        XCTAssertEqual(all[1]["text"] as? String, "🎤 [Voice message, 0:07, not transcribed]")
+        XCTAssertEqual(all[3]["is_group"] as? Bool, true)
+        XCTAssertEqual(obj(all[3]["sender"])["name"] as? String, "Omar")
+
+        let next = items(try WhatsAppOps.since(params(["after_rowid": 5, "limit": 2])))
+        XCTAssertEqual(next.compactMap { $0["rowid"] as? Int64 }, [10, 11])
+        let short = items(try WhatsAppOps.since(params(["after_rowid": 0, "limit": 1, "max_text": 3])))
+        XCTAssertEqual(short.first?["text"] as? String, "Hel")
+        XCTAssertEqual(short.first?["text_truncated"] as? Bool, true)
+
+        let checkpoint = obj(try WhatsAppOps.since(params(["after_rowid": 0, "checkpoint_only": true])))
+        XCTAssertEqual(checkpoint["max_rowid"] as? Int64, 50)
+        XCTAssertEqual((checkpoint["items"] as? [JSONObject])?.count, 0)
+    }
+
+    func testSinceFallsBackToTheRowWithoutAStanzaColumn() throws {
+        let first = items(try WhatsAppOps.since(params(["after_rowid": 0, "limit": 1]))).first
+        XCTAssertEqual(first?["rowid"] as? Int64, 1)
+        XCTAssertNil(first?["stanza_id"] ?? nil)
+    }
+
     func testUnreadFollowsWhatsAppsCount() throws {
         let unread = obj(try WhatsAppOps.getUnread(params([:])))
         let chats = unread["items"] as? [JSONObject] ?? []

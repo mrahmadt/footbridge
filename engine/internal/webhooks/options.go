@@ -46,8 +46,10 @@ func (s *Service) opFilterOptions(ctx context.Context, raw json.RawMessage) (any
 		return s.mailOptions(ctx, out)
 	case identity.Messages:
 		return s.chatOptions(ctx, out)
+	case identity.WhatsApp:
+		return s.whatsappOptions(ctx, out)
 	default:
-		return nil, daemon.Invalid("webhooks are available for mail and messages")
+		return nil, daemon.Invalid(unsupportedIntegration)
 	}
 }
 
@@ -172,6 +174,41 @@ func (s *Service) chatOptions(ctx context.Context, out FilterOptions) (any, erro
 		}
 		if chat.Service != nil && *chat.Service != "" {
 			detail = append(detail, *chat.Service)
+		}
+		option.Detail = strings.Join(detail, " · ")
+		out.Chats = append(out.Chats, option)
+	}
+	return out, nil
+}
+
+// whatsappOptions lists the chats whatsapp.since reads, most recent first.
+func (s *Service) whatsappOptions(ctx context.Context, out FilterOptions) (any, error) {
+	var page struct {
+		Items []struct {
+			ChatID   string  `json:"chat_id"`
+			Name     *string `json:"name"`
+			Kind     string  `json:"kind"`
+			Phone    *string `json:"phone"`
+			Archived bool    `json:"archived"`
+		} `json:"items"`
+	}
+	params := map[string]any{"offset": 0, "limit": maxChatOptions}
+	if err := s.bridge.Call(ctx, "whatsapp.search_chats", params, &page, native.WithTimeout(40*time.Second)); err != nil {
+		return nil, err
+	}
+	for _, chat := range page.Items {
+		if chat.ChatID == "" {
+			continue
+		}
+		option := FilterOption{ID: chat.ChatID, Name: nonEmpty(chat.Name)}
+		var detail []string
+		if chat.Kind == "group" {
+			detail = append(detail, "Group")
+		} else if chat.Phone != nil && *chat.Phone != "" {
+			detail = append(detail, *chat.Phone)
+		}
+		if chat.Archived {
+			detail = append(detail, "Archived")
 		}
 		option.Detail = strings.Join(detail, " · ")
 		out.Chats = append(out.Chats, option)

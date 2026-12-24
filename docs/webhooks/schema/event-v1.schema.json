@@ -28,7 +28,7 @@
     },
     "event_type": {
       "type": "string",
-      "enum": ["mail.message.received", "messages.message.received", "webhook.test"]
+      "enum": ["mail.message.received", "messages.message.received", "whatsapp.message.received", "webhook.test"]
     },
     "subscription_id": {
       "description": "The subscription this request was sent for.",
@@ -40,20 +40,20 @@
       "type": "object",
       "required": ["integration", "instance_id", "account_id"],
       "properties": {
-        "integration": { "type": "string", "enum": ["mail", "messages"] },
+        "integration": { "type": "string", "enum": ["mail", "messages", "whatsapp"] },
         "instance_id": {
           "description": "Random identifier of this Footbridge installation's webhook store. Changes only if that store is deleted.",
           "type": "string",
           "minLength": 1
         },
         "account_id": {
-          "description": "Mail account identifier, as returned by mail_list_accounts. Null for Messages and test events.",
+          "description": "Mail account identifier, as returned by mail_list_accounts. Null for Messages, WhatsApp and test events.",
           "type": ["string", "null"]
         }
       }
     },
     "occurred_at": {
-      "description": "When the source app recorded the message (Mail: date received; Messages: message date), in UTC. Null when the source does not provide it.",
+      "description": "When the source app recorded the message (Mail: date received; Messages and WhatsApp: message date), in UTC. Null when the source does not provide it.",
       "type": ["string", "null"],
       "format": "date-time"
     },
@@ -80,6 +80,15 @@
         "properties": {
           "source": { "properties": { "integration": { "const": "messages" } } },
           "data": { "$ref": "#/$defs/messagesData" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "event_type": { "const": "whatsapp.message.received" } } },
+      "then": {
+        "properties": {
+          "source": { "properties": { "integration": { "const": "whatsapp" } } },
+          "data": { "$ref": "#/$defs/whatsappData" }
         }
       }
     },
@@ -190,6 +199,36 @@
         },
         "reply_to_message_id": { "type": ["string", "null"] },
         "attachment_count": { "type": ["integer", "null"], "minimum": 0 },
+        "body_state": { "$ref": "#/$defs/bodyState" },
+        "body": { "$ref": "#/$defs/body" }
+      }
+    },
+    "whatsappData": {
+      "type": "object",
+      "required": ["message_id", "chat_id", "chat_name", "is_group", "sender", "kind", "body_state", "body"],
+      "properties": {
+        "message_id": { "description": "WhatsApp message identifier, the same value whatsapp_get_chat and whatsapp_get_unread return.", "type": "string" },
+        "chat_id": { "description": "Chat identifier accepted by whatsapp_get_chat.", "type": "string" },
+        "chat_name": { "description": "Contact or group name as WhatsApp for Mac stores it.", "type": ["string", "null"] },
+        "is_group": { "type": "boolean" },
+        "sender": {
+          "description": "Who sent the message, as WhatsApp for Mac stores it. Names come from WhatsApp, not from Contacts.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["name", "phone"],
+              "properties": {
+                "name": { "type": ["string", "null"] },
+                "phone": { "description": "Phone number in international format, when WhatsApp stores one.", "type": ["string", "null"] }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "kind": {
+          "description": "Message kind: text, image, video, voice, audio, document, sticker, contact, location, link or other. Treat values you do not recognize as other. Voice message bodies start with 🎤.",
+          "type": "string"
+        },
         "body_state": { "$ref": "#/$defs/bodyState" },
         "body": { "$ref": "#/$defs/body" }
       }
