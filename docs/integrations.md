@@ -74,6 +74,7 @@ If WhatsApp for Mac isn't installed, the integration can't be turned on and its 
 - **Senders.** Group senders use the name saved in WhatsApp or the person's WhatsApp profile name, and their phone number when WhatsApp stores it. Names don't come from the Contacts integration.
 - **Text search** ignores case, diacritics, and Arabic spelling variants such as hamza forms, taa marbuta, alef maqsura, tatweel, and harakat. It examines up to `scan_limit` recent messages (default 20,000, maximum 200,000) and reports when it stopped early.
 - **Left out.** Hidden and locked chats, broadcast lists, status updates, channels, and system notices such as "joined the group" are never read.
+- **New-message webhooks.** A subscription in **Settings › Webhooks** can send each new WhatsApp message to your own HTTPS endpoint, with the same chats and messages left out. See [Webhooks](webhooks/README.md).
 - **Format changes.** A WhatsApp update can change how it stores data. Footbridge checks the parts it needs and returns `unsupported_schema`, naming what's missing and the WhatsApp version, instead of guessing. Message types it doesn't recognize come back as `other` with their raw type, and the result includes a warning.
 
 ## Mail

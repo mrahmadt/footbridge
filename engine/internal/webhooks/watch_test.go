@@ -55,9 +55,9 @@ func awaitFileEvent(t *testing.T, m *fileMonitor, integration identity.Integrati
 func TestMonitorObservesDatabaseAndWALWritesAndReplacement(t *testing.T) {
 	_, paths := fileSourceHarness(t, time.Hour)
 	home := os.Getenv("HOME")
-	active := map[identity.Integration]bool{identity.Mail: true, identity.Messages: true}
+	active := allSources()
 	m := testFileMonitor(t, home, active)
-	for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+	for _, integration := range sourceIntegrations {
 		for _, suffix := range []string{"", "-wal"} {
 			path := paths[integration] + suffix
 			appendSourceFile(t, path)
@@ -138,6 +138,10 @@ func TestMonitorIgnoresUnrelatedChanges(t *testing.T) {
 		"Library/Mail/V10/MailData/unrelated",
 		"Library/Mail/V10/MailData/Envelope Index.backup",
 		"Library/Mail/Other/MailData/Envelope Index",
+		"Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite-shm",
+		"Library/Group Containers/group.net.whatsapp.WhatsApp.shared/ContactsV2.sqlite",
+		"Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Message/Media/photo.jpg",
+		"Library/Group Containers/group.other.app/ChatStorage.sqlite",
 	} {
 		for _, op := range []fsnotify.Op{fsnotify.Write, fsnotify.Create, fsnotify.Remove} {
 			if _, relevant := m.sourceEvent(fsnotify.Event{Name: filepath.Join(m.home, relative), Op: op}); relevant {

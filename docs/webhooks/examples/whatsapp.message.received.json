@@ -1,0 +1,29 @@
+{
+  "data": {
+    "body": {
+      "text": "Trailhead parking is full, meet at the north lot.",
+      "truncated": false
+    },
+    "body_state": "available",
+    "chat_id": "120363012345678901@g.us",
+    "chat_name": "Weekend hikers",
+    "is_group": true,
+    "kind": "text",
+    "message_id": "91734",
+    "sender": {
+      "name": "Jordan Lee",
+      "phone": "+15555550123"
+    }
+  },
+  "event_id": "019cae0b-1068-7a24-9e5c-3b7d1f0a8c42",
+  "event_type": "whatsapp.message.received",
+  "observed_at": "2026-03-02T10:01:12Z",
+  "occurred_at": "2026-03-02T10:01:11Z",
+  "schema_version": "1.0",
+  "source": {
+    "account_id": null,
+    "instance_id": "4f0c2a9e-7d31-4b8e-a6f5-91c3e2d07b84",
+    "integration": "whatsapp"
+  },
+  "subscription_id": "019cae0a-1f00-7c6e-a3b9-4d8f1e2c6a90"
+}

@@ -70,7 +70,14 @@ func (a *appAvailability) whatsAppInstalled(fresh bool) bool {
 		if enabled, _ := a.d.store.IntegrationEnabled(identity.WhatsApp); enabled {
 			if err := a.d.store.SetIntegrationEnabled(identity.WhatsApp, false); err == nil {
 				a.d.Logf("WhatsApp for Mac isn't installed; the WhatsApp integration was turned off")
-				go a.d.Notify("status", a.d.Status())
+				// Same follow-up as the owner turning it off: queued webhook
+				// deliveries are cancelled and OAuth connections re-checked.
+				go func() {
+					for _, fn := range a.d.authChanged {
+						fn()
+					}
+					a.d.Notify("status", a.d.Status())
+				}()
 			}
 		}
 	}

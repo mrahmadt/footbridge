@@ -117,7 +117,7 @@ Every request needs the client's key or an OAuth sign-in that you approve on the
 - **One-click setup:** **Connect in…** adds Footbridge to Claude Desktop, Visual Studio Code (Copilot), or Cursor.
 - **ChatGPT:** connects through the public address with OAuth sign-in.
 - **Other MCP clients:** paste the configuration that Footbridge generates. See [Connecting clients](docs/clients.md).
-- **Webhooks:** Footbridge can send a signed POST to your HTTPS endpoint when new mail or messages arrive. See [Webhooks](docs/webhooks/README.md).
+- **Webhooks:** Footbridge can send a signed POST to your HTTPS endpoint when new mail, messages or WhatsApp messages arrive. See [Webhooks](docs/webhooks/README.md).
 - **Low-context mode:** a per-client option that replaces the full tool list with two tools that find and run tools on demand, which keeps the assistant's context small.
 
 ## Requirements

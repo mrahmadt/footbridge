@@ -160,6 +160,7 @@ func New(opts Options) (*Service, error) {
 		sources: map[identity.Integration]*sourceRuntime{
 			identity.Mail:     {skipped: map[string]int{}},
 			identity.Messages: {skipped: map[string]int{}},
+			identity.WhatsApp: {skipped: map[string]int{}},
 		},
 		wake:     make(chan struct{}, 1),
 		pollWake: make(chan struct{}, 1),
@@ -237,6 +238,19 @@ func (s *Service) wakePolling() {
 	}
 }
 
+// sourceIntegrations are the integrations webhooks can subscribe to.
+var sourceIntegrations = []identity.Integration{identity.Mail, identity.Messages, identity.WhatsApp}
+
+const unsupportedIntegration = "webhooks are available for mail, messages and whatsapp"
+
+func allSources() map[identity.Integration]bool {
+	out := map[identity.Integration]bool{}
+	for _, integration := range sourceIntegrations {
+		out[integration] = true
+	}
+	return out
+}
+
 // activeSubscriptions returns enabled subscriptions whose client may
 // currently receive the integration.
 func (s *Service) activeSubscriptions(integration identity.Integration) []Subscription {
@@ -312,7 +326,7 @@ func (s *Service) detectLoop(ctx context.Context) {
 			s.closeMonitor(monitor)
 			monitor = nil
 			retryAt = time.Now().Add(defaultPollInterval)
-			forced = map[identity.Integration]bool{identity.Mail: true, identity.Messages: true}
+			forced = allSources()
 		}
 		previous := monitor
 		var generation uint64
@@ -325,11 +339,11 @@ func (s *Service) detectLoop(ctx context.Context) {
 			events, watchErrors = monitor.watcher.Events, monitor.watcher.Errors
 			if monitor != previous || monitor.generation != generation {
 				// Replacing registrations may discard queued notifications.
-				forced = map[identity.Integration]bool{identity.Mail: true, identity.Messages: true}
+				forced = allSources()
 				eventPass = false
 			}
 		}
-		for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+		for _, integration := range sourceIntegrations {
 			if ctx.Err() != nil {
 				return
 			}
@@ -436,7 +450,7 @@ func (s *Service) Status() Status {
 		Failed:        counts[StateFailed],
 		Sources:       map[string]SourceStatus{},
 	}
-	for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+	for _, integration := range sourceIntegrations {
 		state := s.store.source(integration)
 		active := len(s.activeSubscriptions(integration)) > 0
 		s.mu.Lock()

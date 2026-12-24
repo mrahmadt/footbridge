@@ -71,6 +71,12 @@ type wireMessage struct {
 	TextStatus string `json:"text_status"`
 }
 
+// wireWhatsApp is a WhatsApp row as whatsapp.since returns it.
+type wireWhatsApp struct {
+	whatsappItem
+	Text *string `json:"text"`
+}
+
 // fakeSource answers the native bridge operations used by detection.
 type fakeSource struct {
 	mu         sync.Mutex
@@ -81,6 +87,9 @@ type fakeSource struct {
 	boxes      []map[string]any
 	accounts   []map[string]any
 	chats      []map[string]any
+	whatsapp   []wireWhatsApp
+	waChats    []map[string]any
+	waHidden   map[int64]bool
 	err        error
 	calls      map[string]int
 }
@@ -119,6 +128,20 @@ func (f *fakeSource) Call(_ context.Context, op string, params any, out any, _ .
 			}
 		}
 		resp = map[string]any{"items": items, "max_rowid": top}
+	case "whatsapp.since":
+		after, limit := p["after_rowid"].(int64), p["limit"].(int)
+		sort.Slice(f.whatsapp, func(i, j int) bool { return f.whatsapp[i].RowID < f.whatsapp[j].RowID })
+		items := []wireWhatsApp{}
+		var top int64
+		for _, m := range f.whatsapp {
+			top = max(top, m.RowID)
+			if !only && !f.waHidden[m.RowID] && m.RowID > after && len(items) < limit {
+				items = append(items, m)
+			}
+		}
+		resp = map[string]any{"items": items, "max_rowid": top}
+	case "whatsapp.search_chats":
+		resp = map[string]any{"items": f.waChats, "has_more": false}
 	case "mail.accounts":
 		if f.addressErr != nil {
 			return f.addressErr
@@ -142,6 +165,23 @@ func (f *fakeSource) addMail(item mailItem) {
 	f.mu.Lock()
 	f.mail = append(f.mail, item)
 	f.mu.Unlock()
+}
+
+func (f *fakeSource) addWhatsApp(item wireWhatsApp) {
+	f.mu.Lock()
+	f.whatsapp = append(f.whatsapp, item)
+	f.mu.Unlock()
+}
+
+// hideWhatsApp stops returning a row, as when its chat is hidden or locked.
+// The row still counts toward max_rowid.
+func (f *fakeSource) hideWhatsApp(row int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.waHidden == nil {
+		f.waHidden = map[int64]bool{}
+	}
+	f.waHidden[row] = true
 }
 
 func (f *fakeSource) addMessage(item wireMessage) {

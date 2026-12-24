@@ -121,11 +121,12 @@ struct WebhooksSettings: View {
     }
 
     private var canCreate: Bool {
-        WebhookSource.allCases.contains { !model.webhookEligibleClients(for: $0).isEmpty }
+        model.webhookCreatableSources.contains { !model.webhookEligibleClients(for: $0).isEmpty }
     }
 
     private var emptyText: String {
-        "Footbridge can tell your own service when new mail or a new SMS or iMessage arrives on this Mac. Existing mail and messages are not sent."
+        let news = model.whatsAppInstalled ? "new mail, a new SMS or iMessage, or a new WhatsApp message" : "new mail or a new SMS or iMessage"
+        return "Footbridge can tell your own service when \(news) arrives on this Mac. Existing mail and messages are not sent."
     }
 
     private var sortedSubscriptions: [WebhookSubscription] {
@@ -199,24 +200,40 @@ private struct DetectionSection: View {
 
     var body: some View {
         Section {
-            ForEach(WebhookSource.allCases) { source in
+            ForEach(model.webhookSources) { source in
                 DetectionRow(source: source, status: model.webhookStatus?.source(source))
             }
-            if let missingFolders = model.webhookStatus?.missingFolders(permissions.statuses), let first = missingFolders.first {
+            if let missing = model.webhookStatus?.missingAccess(permissions.statuses), let first = missing.first {
                 HStack(alignment: .firstTextBaseline) {
-                    let names = ListFormatter.localizedString(byJoining: missingFolders.map { $0.folderPermission.title })
-                    Text("Detection needs access to: \(names). On macOS 27.3 or later, grant folder access. On earlier versions, use Full Disk Access.")
+                    Text(Self.accessText(missing))
                         .foregroundStyle(Palette.oxideOrange)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("Open System Settings…") { permissions.request(first.folderPermission) }
+                    Button("Open System Settings…") { permissions.request(first.accessPermission) }
                 }
             }
         } header: {
             Text("Detection")
         } footer: {
-            Text("Footbridge checks the Mail and Messages databases read-only every few seconds while you are logged in and it is open. Messages need Text Message Forwarding on your iPhone for SMS. Nothing is detected while the Mac is asleep; messages are caught up after it wakes.")
+            Text("Footbridge checks the \(databases) databases read-only every few seconds while you are logged in and it is open. Messages need Text Message Forwarding on your iPhone for SMS. Nothing is detected while the Mac is asleep; messages are caught up after it wakes.")
         }
+    }
+
+    private var databases: String {
+        ListFormatter.localizedString(byJoining: model.webhookSources.map(\.title))
+    }
+
+    static func accessText(_ missing: [WebhookSource]) -> String {
+        let folders = missing.filter { $0 != .whatsapp }
+        var parts: [String] = []
+        if !folders.isEmpty {
+            let names = ListFormatter.localizedString(byJoining: folders.map { $0.accessPermission.title })
+            parts.append("Detection needs access to: \(names). On macOS 27.3 or later, grant folder access. On earlier versions, use Full Disk Access.")
+        }
+        if missing.contains(.whatsapp) {
+            parts.append("WhatsApp detection needs access to WhatsApp's data. Allow Footbridge when macOS asks, or turn on Full Disk Access.")
+        }
+        return parts.joined(separator: " ")
     }
 }
 
@@ -676,11 +693,20 @@ private struct FilterEditor: View {
         } header: {
             Text("Filters")
         } footer: {
-            Text(source == .mail
-                 ? "With no filters, mail to every account and mailbox is sent, except Sent, Drafts, Trash, Junk and similar mailboxes. Mailbox names match without regard to case."
-                 : "With no filters, every conversation is sent. Messages you send are never included.")
+            Text(footer)
         }
         .task(id: source) { await load() }
+    }
+
+    private var footer: String {
+        switch source {
+        case .mail:
+            "With no filters, mail to every account and mailbox is sent, except Sent, Drafts, Trash, Junk and similar mailboxes. Mailbox names match without regard to case."
+        case .messages:
+            "With no filters, every conversation is sent. Messages you send are never included."
+        case .whatsapp:
+            "With no filters, every chat is sent except hidden and locked chats, broadcast lists, status updates and channels. Messages you send and system notices are never included."
+        }
     }
 
     private func binding(_ keyPath: WritableKeyPath<WebhookFilter, [String]?>) -> Binding<[String]> {
@@ -803,7 +829,7 @@ private struct NewSubscriptionForm: View {
         Form {
             Section {
                 Picker("Integration", selection: $source) {
-                    ForEach(WebhookSource.allCases) { source in
+                    ForEach(model.webhookCreatableSources) { source in
                         Label {
                             Text(source.title)
                         } icon: {
@@ -865,7 +891,7 @@ private struct NewSubscriptionForm: View {
         .formStyle(.grouped)
         .navigationTitle("New Subscription")
         .onAppear {
-            if clients.isEmpty, let other = WebhookSource.allCases.first(where: { !model.webhookEligibleClients(for: $0).isEmpty }) {
+            if clients.isEmpty, let other = model.webhookCreatableSources.first(where: { !model.webhookEligibleClients(for: $0).isEmpty }) {
                 source = other
             }
             selectClient()
@@ -987,9 +1013,14 @@ enum WebhookText {
     }
 
     static func payloadFooter(_ source: WebhookSource) -> String {
-        let metadata = source == .mail
-            ? "sender and recipient names and addresses, subject, mailbox, and attachment count"
-            : "sender handle, chat ID, service, and attachment count, plus a sender name when the client has Contacts access and a match is available"
+        let metadata = switch source {
+        case .mail:
+            "sender and recipient names and addresses, subject, mailbox, and attachment count"
+        case .messages:
+            "sender handle, chat ID, service, and attachment count, plus a sender name when the client has Contacts access and a match is available"
+        case .whatsapp:
+            "chat ID and name, whether it's a group, the sender's name and phone number as WhatsApp stores them, and the kind of message"
+        }
         return "Every delivery includes \(metadata). That is personal data too. Message text is sent only when this is on; attachments are never included."
     }
 
@@ -997,6 +1028,7 @@ enum WebhookText {
         switch type {
         case "mail.message.received": "New mail"
         case "messages.message.received": "New message"
+        case "whatsapp.message.received": "New WhatsApp message"
         case "webhook.test": "Test"
         default: type
         }
@@ -1005,11 +1037,17 @@ enum WebhookText {
     static func sourceError(_ code: String, source: WebhookSource) -> String {
         switch code {
         case "full_disk_access_required":
-            "Allow access to the \(source.title) folder, or Full Disk Access on macOS versions before 27.3."
+            source == .whatsapp
+                ? "Allow Footbridge to access WhatsApp's data when macOS asks, or turn on Full Disk Access."
+                : "Allow access to the \(source.title) folder, or Full Disk Access on macOS versions before 27.3."
         case "permission_denied", "permission_required":
             "macOS denied access to \(source.title) data."
         case "source_unavailable":
-            source == .mail ? "Mail has not been set up on this Mac." : "Messages has no history on this Mac yet."
+            switch source {
+            case .mail: "Mail has not been set up on this Mac."
+            case .messages: "Messages has no history on this Mac yet."
+            case .whatsapp: "WhatsApp for Mac isn't installed or isn't signed in on this Mac."
+            }
         case "unsupported_schema":
             "This version of \(source.title) stores data in a format Footbridge does not read yet. Nothing is being detected."
         case "timeout":

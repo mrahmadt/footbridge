@@ -114,6 +114,9 @@ func sourceDirectories(home string, integration identity.Integration) (map[strin
 	if integration == identity.Messages {
 		return dirs, add(filepath.Join(home, "Library", "Messages"))
 	}
+	if integration == identity.WhatsApp {
+		return dirs, add(whatsappContainer(home))
+	}
 	if integration != identity.Mail {
 		return dirs, errWatchDirectory
 	}
@@ -170,6 +173,13 @@ func (m *fileMonitor) sourceEvent(event fsnotify.Event) (identity.Integration, b
 	if name == filepath.Join(messages, "chat.db") || name == filepath.Join(messages, "chat.db-wal") {
 		return identity.Messages, true
 	}
+	whatsapp := whatsappContainer(m.home)
+	if name == whatsapp {
+		return identity.WhatsApp, structural
+	}
+	if name == filepath.Join(whatsapp, "ChatStorage.sqlite") || name == filepath.Join(whatsapp, "ChatStorage.sqlite-wal") {
+		return identity.WhatsApp, true
+	}
 	mail := filepath.Join(m.home, "Library", "Mail")
 	relative, err := filepath.Rel(mail, name)
 	if err != nil {
@@ -211,7 +221,7 @@ func monitorErrorCode(err error) string {
 
 func (s *Service) monitorSources() map[identity.Integration]bool {
 	active := map[identity.Integration]bool{}
-	for _, integration := range []identity.Integration{identity.Mail, identity.Messages} {
+	for _, integration := range sourceIntegrations {
 		active[integration] = s.sealer != nil && s.sealer.Unlocked() && len(s.activeSubscriptions(integration)) > 0
 	}
 	return active
@@ -245,7 +255,11 @@ func (s *Service) refreshMonitor(monitor *fileMonitor, retryAt time.Time) (*file
 			s.setMonitorStatus(integration, false, "")
 		}
 	}
-	if s.watchHome == "" || !active[identity.Mail] && !active[identity.Messages] {
+	anyActive := false
+	for _, enabled := range active {
+		anyActive = anyActive || enabled
+	}
+	if s.watchHome == "" || !anyActive {
 		s.closeMonitor(monitor)
 		return nil, time.Time{}
 	}

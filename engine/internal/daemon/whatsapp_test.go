@@ -42,6 +42,8 @@ func TestWhatsAppFollowsWhetherTheAppIsInstalled(t *testing.T) {
 	bridge := &whatsappBridge{}
 	d, control := startDaemon(t, supportDir(t), bridge)
 	endpoint := localURL(t, control)
+	var authChanges atomic.Int32
+	d.OnAuthorizationChanged(func() { authChanges.Add(1) })
 
 	_, failure := control.call("integrations.set", map[string]any{"integration": "whatsapp", "enabled": true})
 	if failure == nil || failure["code"] != "source_unavailable" {
@@ -69,6 +71,7 @@ func TestWhatsAppFollowsWhetherTheAppIsInstalled(t *testing.T) {
 	}
 
 	// WhatsApp is removed; the cached answer expires.
+	changesBefore := authChanges.Load()
 	bridge.installed.Store(false)
 	d.apps.mu.Lock()
 	d.apps.checkedAt = time.Time{}
@@ -83,6 +86,14 @@ func TestWhatsAppFollowsWhetherTheAppIsInstalled(t *testing.T) {
 	}
 	if enabled, _ := d.store.IntegrationEnabled(identity.WhatsApp); enabled {
 		t.Fatal("WhatsApp stayed on after the app was removed")
+	}
+	// Turning it off automatically has the same follow-up as the owner doing
+	// it, so webhook deliveries queued for WhatsApp are cancelled.
+	for deadline := time.Now().Add(3 * time.Second); authChanges.Load() == changesBefore; {
+		if time.Now().After(deadline) {
+			t.Fatal("authorization listeners were not told WhatsApp was turned off")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	_, response = mcpPost(t, http.DefaultClient, endpoint, key, "tools/list", map[string]any{})
 	if names := toolNames(response); contains(names, "whatsapp_get_unread") || !contains(names, "contacts_search") {

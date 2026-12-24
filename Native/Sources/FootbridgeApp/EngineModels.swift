@@ -247,11 +247,25 @@ struct OAuthConnection: Codable, Equatable, Identifiable {
 enum WebhookSource: String, CaseIterable, Identifiable, Codable {
     case mail
     case messages
+    case whatsapp
 
     var id: String { rawValue }
-    var integration: Integration { self == .mail ? .mail : .messages }
+    var integration: Integration {
+        switch self {
+        case .mail: .mail
+        case .messages: .messages
+        case .whatsapp: .whatsapp
+        }
+    }
     var title: String { integration.title }
-    var folderPermission: PermissionKind { self == .mail ? .mailFolder : .messagesFolder }
+    /// The macOS access detection needs: a folder for Mail and Messages, WhatsApp's app data for WhatsApp.
+    var accessPermission: PermissionKind {
+        switch self {
+        case .mail: .mailFolder
+        case .messages: .messagesFolder
+        case .whatsapp: .whatsappData
+        }
+    }
 }
 
 struct WebhookGap: Codable, Equatable, Hashable {
@@ -285,9 +299,9 @@ struct WebhookServiceStatus: Codable, Equatable {
         sources[source.rawValue]
     }
 
-    func missingFolders(_ permissions: [PermissionKind: PermissionStatus]) -> [WebhookSource] {
+    func missingAccess(_ permissions: [PermissionKind: PermissionStatus]) -> [WebhookSource] {
         WebhookSource.allCases.filter {
-            source($0)?.active == true && permissions[$0.folderPermission] == .notGrantedInSettings
+            source($0)?.active == true && permissions[$0.accessPermission] == .notGrantedInSettings
         }
     }
 }
