@@ -7,7 +7,6 @@
   const SEND = "whatsapp_send_message";
   const PAGE = 20;
   const SETTINGS = "Footbridge Settings › Integrations › WhatsApp";
-  const READING = "Reading here doesn't mark anything as read in WhatsApp.";
 
   const BLOCKED = {
     read_only_access: "This client has read-only access to WhatsApp, so it can't reply.",
@@ -482,7 +481,7 @@
   function chatList(data, unreadMode) {
     let chats = Array.isArray(data.items) ? data.items.slice() : [];
     if (!chats.length) {
-      if (unreadMode) y.state("empty", "No unread WhatsApp messages", "Every chat is read. " + READING);
+      if (unreadMode) y.state("empty", "No unread WhatsApp messages", "Every chat is read.");
       else y.state("empty", "No chats matched", "Try another name or phone number, or include archived chats.");
       return;
     }
@@ -663,7 +662,6 @@
     y.add(y.app, [
       h("header", { class: "bar" }, h("h1", {}, unreadMode ? "WhatsApp · Unread" : "WhatsApp · Chats"), aside),
       split,
-      h("p", { class: "note" }, READING),
     ]);
 
     new ResizeObserver(() => split.classList.toggle("narrow", split.clientWidth < 520)).observe(split);
@@ -688,10 +686,7 @@
     if (unreadOnly && !items.length && data.latest_message) {
       ctx.subtitle = "No unread messages";
     }
-    y.add(y.app, [
-      h("div", { class: "convo solo" }, conversation(chat, items, ctx)),
-      h("p", { class: "note" }, READING),
-    ]);
+    y.add(y.app, h("div", { class: "convo solo" }, conversation(chat, items, ctx)));
   }
 
   // ---- search results -------------------------------------------------------
@@ -731,7 +726,7 @@
               atStart: !result.next_cursor,
             }));
             y.clear(y.app);
-            y.add(y.app, [h("div", { class: "convo solo" }, view), h("p", { class: "note" }, READING)]);
+            y.add(y.app, h("div", { class: "convo solo" }, view));
             const back = y.app.querySelector(".back");
             if (back) back.focus();
           }) : null;
@@ -783,7 +778,6 @@
       data.scan_limit_reached ? note("Only the most recent " + (data.scanned || "") + " messages were searched. Narrow the search to a chat or dates to look further back.", "warn") : null,
       results,
       more,
-      h("p", { class: "note" }, READING),
     ]);
     y.app.append(top);
   }
