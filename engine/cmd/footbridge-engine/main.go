@@ -109,6 +109,8 @@ func runServe(ctx context.Context, args []string, stdin io.Reader, stdout, stder
 		Bridge:   engine.Bridge(),
 		Logf:     logger.Printf,
 		Now:      engine.Now,
+
+		WhatsAppVoice: engine.WhatsAppVoice(),
 	})
 	if err != nil {
 		return fmt.Errorf("opening webhook storage: %w", err)

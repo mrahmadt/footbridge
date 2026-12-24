@@ -28,12 +28,12 @@ Each assistant you connect is a **client**. A client has its own key and can use
 
 ## What your assistant can do
 
-Footbridge has 12 integrations with 80 tools. Each name links to the full tool list.
+Footbridge has 12 integrations with 81 tools. Each name links to the full tool list.
 
 <table>
 <tr><th colspan="2" align="left">Integration</th><th align="left">What your assistant can do</th><th>Tools</th></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/messages.svg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#messages"><b>Messages</b></a></td><td>Search and read conversations, and send iMessage or SMS.</td><td align="center">4</td></tr>
-<tr><td width="52" align="center"></td><td nowrap><a href="docs/integrations.md#whatsapp"><b>WhatsApp</b></a></td><td>Find chats, read conversations and unread messages, search messages, and send text messages in WhatsApp for Mac.</td><td align="center">5</td></tr>
+<tr><td width="52" align="center"></td><td nowrap><a href="docs/integrations.md#whatsapp"><b>WhatsApp</b></a></td><td>Find chats, read conversations and unread messages, search messages, and send text messages in WhatsApp for Mac.</td><td align="center">6</td></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/mail.jpg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#mail"><b>Mail</b></a></td><td>Search and read mail and attachments. Write, reply, and forward. Mark messages read, move them, or move them to the Trash.</td><td align="center">13</td></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/calendar.svg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#calendar"><b>Calendar</b></a></td><td>Find events and free time. Create, change, reschedule, and cancel events, including one occurrence of a repeating event.</td><td align="center">8</td></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/reminders.png" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#reminders"><b>Reminders</b></a></td><td>Create, update, complete, and delete reminders and lists, with due dates, alerts, and repeats.</td><td align="center">10</td></tr>

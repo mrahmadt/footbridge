@@ -765,6 +765,12 @@ final class AppModel: ObservableObject {
         updateSettings(Params(interactiveUiDefault: enabled))
     }
 
+    /// Sets the language WhatsApp voice messages are transcribed in; empty means the Mac's language.
+    func setWhatsAppVoiceLanguage(_ language: String) {
+        struct Params: Encodable { var whatsappVoiceLanguage: String }
+        updateSettings(Params(whatsappVoiceLanguage: language))
+    }
+
     func setLocalPort(_ port: Int) {
         struct Params: Encodable { var localPort: Int }
         updateSettings(Params(localPort: port))

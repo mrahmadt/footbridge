@@ -12,10 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/mrahmadt/footbridge/engine/internal/identity"
+	"github.com/mrahmadt/footbridge/engine/internal/integrations"
 	"github.com/mrahmadt/footbridge/engine/internal/tools"
 )
 
@@ -590,17 +592,30 @@ func (d *Daemon) registerCoreOps() {
 	})
 	d.RegisterOp("settings.update", func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
-			InteractiveUIDefault *bool          `json:"interactive_ui_default"`
-			AttachmentFolders    *[]string      `json:"attachment_folders"`
-			LocalPort            *int           `json:"local_port"`
-			Network              *NetworkConfig `json:"network"`
-			Remote               *RemoteConfig  `json:"remote"`
+			InteractiveUIDefault  *bool          `json:"interactive_ui_default"`
+			WhatsAppVoiceLanguage *string        `json:"whatsapp_voice_language"`
+			AttachmentFolders     *[]string      `json:"attachment_folders"`
+			LocalPort             *int           `json:"local_port"`
+			Network               *NetworkConfig `json:"network"`
+			Remote                *RemoteConfig  `json:"remote"`
 		}
 		if err := Decode(raw, &in); err != nil {
 			return nil, err
 		}
+		voiceLanguage := ""
+		if in.WhatsAppVoiceLanguage != nil {
+			voiceLanguage = strings.TrimSpace(*in.WhatsAppVoiceLanguage)
+			if voiceLanguage != "" && !integrations.ValidVoiceLanguage(voiceLanguage) {
+				return nil, Invalid("whatsapp_voice_language must be a language code such as ar-SA or en-US")
+			}
+		}
 		if in.InteractiveUIDefault != nil {
 			if err := d.store.SetInteractiveUIDefault(*in.InteractiveUIDefault); err != nil {
+				return nil, err
+			}
+		}
+		if in.WhatsAppVoiceLanguage != nil {
+			if err := d.store.SetWhatsAppVoiceLanguage(voiceLanguage); err != nil {
 				return nil, err
 			}
 		}
@@ -659,11 +674,13 @@ func (d *Daemon) registerCoreOps() {
 
 type settingsView struct {
 	Config
-	InteractiveUIDefault bool `json:"interactive_ui_default"`
+	InteractiveUIDefault  bool   `json:"interactive_ui_default"`
+	WhatsAppVoiceLanguage string `json:"whatsapp_voice_language"`
 }
 
 func (d *Daemon) settingsView() settingsView {
-	return settingsView{Config: d.Config(), InteractiveUIDefault: d.store.Settings().InteractiveUIDefault}
+	settings := d.store.Settings()
+	return settingsView{Config: d.Config(), InteractiveUIDefault: settings.InteractiveUIDefault, WhatsAppVoiceLanguage: settings.WhatsAppVoiceLanguage}
 }
 
 // ApplyConfig validates, persists, and applies a configuration.

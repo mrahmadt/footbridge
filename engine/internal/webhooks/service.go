@@ -19,6 +19,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"github.com/mrahmadt/footbridge/engine/internal/identity"
+	"github.com/mrahmadt/footbridge/engine/internal/integrations"
 	"github.com/mrahmadt/footbridge/engine/internal/native"
 	"github.com/mrahmadt/footbridge/engine/internal/seal"
 )
@@ -43,6 +44,8 @@ type Options struct {
 	Bridge   native.Caller
 	Logf     func(format string, args ...any)
 	Now      func() time.Time
+	// WhatsAppVoice transcribes voice messages in event bodies; nil sends their placeholder.
+	WhatsAppVoice *integrations.WhatsAppVoice
 
 	// Test hooks.
 	PollInterval time.Duration
@@ -84,6 +87,7 @@ type Service struct {
 	identity     Authorizer
 	sealer       *seal.Sealer
 	bridge       native.Caller
+	voice        *integrations.WhatsAppVoice
 	logf         func(string, ...any)
 	now          func() time.Time
 	pollInterval time.Duration
@@ -148,6 +152,7 @@ func New(opts Options) (*Service, error) {
 		identity:     opts.Identity,
 		sealer:       opts.Sealer,
 		bridge:       opts.Bridge,
+		voice:        opts.WhatsAppVoice,
 		logf:         opts.Logf,
 		now:          opts.Now,
 		pollInterval: opts.PollInterval,

@@ -112,9 +112,19 @@ public enum WhatsAppOps {
         }
 
         /// Whether a media file has been downloaded to this Mac. Paths are never returned.
-        func downloaded(_ relative: String?) -> Bool {
-            guard let relative = relative?.nilIfEmpty, !relative.contains("..") else { return false }
-            return FileManager.default.fileExists(atPath: container.appendingPathComponent("Message").appendingPathComponent(relative).path)
+        func downloaded(_ relative: String?) -> Bool { file(relative) != nil }
+
+        /// A file WhatsApp stored, by its path relative to `folder` in the container. Paths that
+        /// leave the container, including through a symbolic link, are refused.
+        func file(_ relative: String?, in folder: String? = "Message") -> URL? {
+            guard let relative = relative?.nilIfEmpty, !relative.hasPrefix("/"),
+                  !relative.split(separator: "/").contains("..") else { return nil }
+            let base = folder.map { container.appendingPathComponent($0) } ?? container
+            let resolved = base.appendingPathComponent(relative).resolvingSymlinksInPath()
+            guard resolved.path.hasPrefix(container.resolvingSymlinksInPath().path + "/") else { return nil }
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return nil }
+            return resolved
         }
     }
 
@@ -200,13 +210,6 @@ public enum WhatsAppOps {
     static func clock(_ seconds: Int64) -> String {
         let s = max(0, seconds)
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
-    }
-
-    static func voiceText(seconds: Int64?, downloaded: Bool) -> String {
-        var parts = ["Voice message"]
-        if let seconds, seconds > 0 { parts.append(clock(seconds)) }
-        parts.append(downloaded ? "not transcribed" : "not downloaded on this Mac")
-        return "🎤 [" + parts.joined(separator: ", ") + "]"
     }
 
     /// A shared contact's name and phone numbers, parsed with the Contacts framework.
@@ -489,8 +492,11 @@ public enum WhatsAppOps {
             if mime?.lowercased().hasPrefix("audio/ogg") == true {
                 kind = "voice"
                 let downloaded = store.downloaded(r.text(7))
-                item["transcript_status"] = downloaded ? "skipped" : "not_downloaded"
-                text = voiceText(seconds: seconds, downloaded: downloaded)
+                let outcome = WhatsAppVoice.Outcome(status: downloaded ? .skipped : .notDownloaded)
+                item["transcript_status"] = outcome.status.rawValue
+                text = WhatsAppVoice.text(outcome, seconds: seconds)
+                // The engine transcribes voice messages after the read and removes this key.
+                if downloaded { item["voice_key"] = voiceKey(r.int(0), size: r.optionalInt(8)) }
             } else {
                 kind = "audio"
             }
@@ -526,6 +532,9 @@ public enum WhatsAppOps {
         }
         return item
     }
+
+    /// Identifies a voice message's audio, so a transcript is made again if WhatsApp replaces the file.
+    static func voiceKey(_ pk: Int64, size: Int64?) -> String { "\(pk):\(size ?? 0)" }
 
     static func latestMessage(_ store: Store, chat: Chat, maxText: Int, _ collector: Collector) throws -> JSONObject? {
         try store.db.query(messageSelect + " WHERE m.ZCHATSESSION = ? AND " + content + newestFirst + " LIMIT 1", [chat.pk]) {

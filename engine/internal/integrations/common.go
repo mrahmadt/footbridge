@@ -39,6 +39,8 @@ type Deps struct {
 	CurrentLocation func(ctx context.Context, precision identity.LocationPrecision) (map[string]json.RawMessage, error)
 	// WhatsAppSend paces WhatsApp sends; Register creates one when nil.
 	WhatsAppSend *WhatsAppSend
+	// WhatsAppVoice transcribes voice messages; Register creates one when nil.
+	WhatsAppVoice *WhatsAppVoice
 }
 
 // Register adds every integration tool to registry.
@@ -52,6 +54,9 @@ func Register(registry *tools.Registry, deps Deps) {
 	}
 	if d.WhatsAppSend == nil {
 		d.WhatsAppSend = NewWhatsAppSend(d.Bridge, d.Now)
+	}
+	if d.WhatsAppVoice == nil {
+		d.WhatsAppVoice = NewWhatsAppVoice(d.Bridge, nil)
 	}
 	registry.Register(contactsTools(d)...)
 	registry.Register(calendarTools(d)...)
