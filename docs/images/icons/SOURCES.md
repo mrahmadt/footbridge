@@ -19,6 +19,12 @@ Apple's endorsement of Footbridge.
 | `shortcuts.png` | [Shortcuts (iOS 26) app icon.png](https://commons.wikimedia.org/wiki/File:Shortcuts_(iOS_26)_app_icon.png) |
 | `weather.png` | [Weather (iOS).png](https://commons.wikimedia.org/wiki/File:Weather_(iOS).png) |
 
+`whatsapp.svg` is [WhatsApp.svg](https://commons.wikimedia.org/wiki/File:WhatsApp.svg), downloaded
+unmodified from Wikimedia Commons on December 25, 2026. Its file page classifies
+it as public domain because it consists only of simple geometry. It identifies
+the WhatsApp integration; WhatsApp names and marks remain the property of
+WhatsApp LLC, and their use does not imply WhatsApp's endorsement of Footbridge.
+
 `location.svg` is the existing Footbridge illustration for Location, a system
 service rather than a standalone Apple app. The iCloud logo represents iCloud
 Drive. The source set mixes iOS and macOS artwork and is not a uniform set of

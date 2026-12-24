@@ -6,7 +6,7 @@
 
 **Let your AI Agent work with the Apple apps on your Mac.**
 
-Footbridge is a macOS app that connects AI assistants such as Claude and ChatGPT to your Messages, Mail, Calendar, Reminders, Notes, and more. You decide which assistant can use which app.
+Footbridge is a macOS app that connects AI assistants such as Claude and ChatGPT to your Messages, WhatsApp, Mail, Calendar, Reminders, Notes, and more. You decide which assistant can use which app.
 
 <a href="https://github.com/mrahmadt/footbridge/releases/latest"><img src="docs/images/download-button.svg" width="320" alt="Download Footbridge for macOS"></a>
 
@@ -20,9 +20,9 @@ https://github.com/user-attachments/assets/ae5c5a50-5fe0-41f6-aa01-060f3e56ef1b
 
 ## How it works
 
-<img src="docs/images/how-it-works.png" alt="Your AI assistant connects to Footbridge on your Mac with its own key, and Footbridge gives it only the Apple apps you allow.">
+<img src="docs/images/how-it-works.png" alt="Your AI assistant connects to Footbridge on your Mac with its own key, and Footbridge gives it only the apps you allow.">
 
-Footbridge sits in your menu bar and speaks [MCP](https://modelcontextprotocol.io) (Model Context Protocol), the standard AI apps use to connect to tools. Any assistant that supports MCP can read and act on your Apple apps through it.
+Footbridge sits in your menu bar and speaks [MCP](https://modelcontextprotocol.io) (Model Context Protocol), the standard AI apps use to connect to tools. Any assistant that supports MCP can read and act on your Apple apps and WhatsApp through it.
 
 Each assistant you connect is a **client**. A client has its own key and can use only the apps you switch on for it.
 
@@ -33,7 +33,7 @@ Footbridge has 12 integrations with 81 tools. Each name links to the full tool l
 <table>
 <tr><th colspan="2" align="left">Integration</th><th align="left">What your assistant can do</th><th>Tools</th></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/messages.svg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#messages"><b>Messages</b></a></td><td>Search and read conversations, and send iMessage or SMS.</td><td align="center">4</td></tr>
-<tr><td width="52" align="center"></td><td nowrap><a href="docs/integrations.md#whatsapp"><b>WhatsApp</b></a></td><td>Find chats, read conversations and unread messages, search messages, and send text messages in WhatsApp for Mac.</td><td align="center">6</td></tr>
+<tr><td width="52" align="center"><img src="docs/images/icons/whatsapp.svg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#whatsapp"><b>WhatsApp</b></a></td><td>Find chats, read conversations and unread messages, search messages, and send text messages in WhatsApp for Mac.</td><td align="center">6</td></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/mail.jpg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#mail"><b>Mail</b></a></td><td>Search and read mail and attachments. Write, reply, and forward. Mark messages read, move them, or move them to the Trash.</td><td align="center">13</td></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/calendar.svg" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#calendar"><b>Calendar</b></a></td><td>Find events and free time. Create, change, reschedule, and cancel events, including one occurrence of a repeating event.</td><td align="center">8</td></tr>
 <tr><td width="52" align="center"><img src="docs/images/icons/reminders.png" width="32" height="32" alt=""></td><td nowrap><a href="docs/integrations.md#reminders"><b>Reminders</b></a></td><td>Create, update, complete, and delete reminders and lists, with due dates, alerts, and repeats.</td><td align="center">10</td></tr>
@@ -51,6 +51,7 @@ Once an assistant is connected, ask in plain language:
 - "What's on my calendar tomorrow, and when am I free for an hour?"
 - "Find Maya's email about the offsite and draft a reply saying Thursday works."
 - "Text Noor that I'm running ten minutes late."
+- "Summarize my unread WhatsApp messages."
 - "Remind me to renew my passport on Monday at 9."
 - "Save these meeting notes to my Work folder in Notes."
 - "Find the lease PDF in my iCloud Drive and summarize it."
@@ -132,6 +133,7 @@ Every request needs the client's key or an OAuth sign-in that you approve on the
 
 - An Apple silicon or Intel Mac running macOS 14 Sonoma or later.
 - The Apple apps you want to use, set up with your accounts.
+- For WhatsApp, [WhatsApp for Mac](https://apps.apple.com/app/id310633997) installed and signed in on this Mac.
 - For SMS, an iPhone with **Text Message Forwarding** turned on for this Mac.
 - For public remote access, a Tailscale account.
 
@@ -185,4 +187,4 @@ open ~/Applications/Footbridge.app
 
 Footbridge is an open-source project from the makers of Yana, a personal AI assistant platform.
 
-Apple, Mac, macOS, iMessage, and the names of Apple apps are trademarks of Apple Inc. Tailscale is a trademark of Tailscale Inc. Footbridge is not affiliated with or endorsed by either company.
+Apple, Mac, macOS, iMessage, and the names of Apple apps are trademarks of Apple Inc. WhatsApp is a trademark of WhatsApp LLC. Tailscale is a trademark of Tailscale Inc. Footbridge is not affiliated with or endorsed by any of these companies.
